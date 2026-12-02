@@ -19,7 +19,7 @@ Each plan has:
 | Game | [Research tree](game/research-tree.md) | Not started |
 | Game | [Tutorial and single-player](game/tutorial.md) | Not started |
 | World | [Setting](world/setting.md) | Not started |
-| World | [Living environment](world/environment.md) | Not started |
+| World | [Living environment](world/environment.md) | In progress |
 | World | [Map generation](world/map-generation.md) | Not started |
 | World | [Story and lore](world/story.md) | Not started |
 | Tech | [Architecture overview](tech/architecture.md) | Not started |
