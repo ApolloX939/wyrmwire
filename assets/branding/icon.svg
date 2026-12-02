@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 96 96">
+  <title>Wyrmwire icon</title>
+    <rect width="96" height="96" rx="20" fill="#14212b"/>
+    <path d="M62 27C40 15 20 31 33 45C45 56 68 53 66 67C65 75 57 77 50 76" fill="none" stroke="#35c9a0" stroke-width="9" stroke-linecap="round"/>
+    <path d="M56 19L84 33L72 35L77 41L57 36Z" fill="#35c9a0"/>
+    <path d="M58 22L48 9L66 21Z" fill="#f2b441"/>
+    <circle cx="66" cy="27" r="2.5" fill="#14212b"/>
+    <path d="M50 76H40L33 83H21M44 76L36 68H24" fill="none" stroke="#f2b441" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="19" cy="83" r="4" fill="#f2b441"/>
+    <circle cx="22" cy="68" r="4" fill="#f2b441"/>
+</svg>
