@@ -11,7 +11,7 @@ Each plan has:
 
 | Area | Topic | Status |
 | ---- | ----- | ------ |
-| Game | [Concept](game/concept.md) | Not started |
+| Game | [Concept](game/concept.md) | In progress |
 | Game | [Core gameplay loop](game/gameplay-loop.md) | Not started |
 | Game | [Factions and units](game/factions-and-units.md) | Not started |
 | Game | [Economy and resources](game/economy.md) | Not started |
