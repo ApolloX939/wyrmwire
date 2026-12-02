@@ -14,5 +14,6 @@ _Not written yet._
 
 ## Open questions
 
+- What is the Wyrmwire twist on each classic race (elves, dwarves, orcs, gnomes, halflings)? See [factions and units](../game/factions-and-units.md).
 - How did magic and machines come to exist together?
 - What role do dragons (wyrms) play? The icon shows a dragon turning into circuit traces.
