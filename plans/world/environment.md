@@ -13,6 +13,10 @@ Design: [docs/world/environment.md](../../docs/world/environment.md)
 - Decided regrowth runs on game time, with a separate host-tunable rate.
 - Decided players can help regrowth along.
 - Wrote the summary in the Design section.
+- Decided ruins are slowly reclaimed by nature, and regrowth rates differ by type.
+- Decided a storyteller paces events, with a host-picked style; most events are local, a few world-wide.
+- Decided the biome groups, the forms of dragon activity, and how cycles affect crops, magic, machines, and creatures.
+- Rewrote the Design summary.
 
 ## Next
 
@@ -22,3 +26,4 @@ Design: [docs/world/environment.md](../../docs/world/environment.md)
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered what regrows, player impact, cycles, events, pace, and player help. Wrote the summary.
+- 2026-12-02: Answered ruins, regrowth rates, event selection and reach, biomes, dragon activity, and cycle effects.

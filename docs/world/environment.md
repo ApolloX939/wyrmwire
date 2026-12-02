@@ -8,22 +8,28 @@ Plan: [plans/world/environment.md](../../plans/world/environment.md)
 
 - The environment regrows, as in RimWorld.
 - Everything regrows or renews over time: plants and trees, animals and creatures, minerals and ore, and terrain and land (damaged ground heals).
+- Rates differ by type: fast for grass and small plants, slower for trees and animals, slowest for ore and terrain.
+- Ruins of wiped-out colonies stay for a long while, then nature slowly overgrows them and the land returns to wild.
 - Players have a light impact. Things regrow reliably, and players can't do much lasting harm. The environment is a backdrop, not a system players must manage.
 - The world has day and night, seasons, weather, and biomes.
+- Biomes come in four groups: ordinary climates (forest, grassland, desert, tundra, swamp, mountains), magical regions, tech-blighted regions, and dragon lands.
+- Cycles change gameplay: crops depend on the season, some magic is stronger at certain times (night, moons, seasons), weather and temperature affect machines, and some creatures appear or are more active at certain times.
 - World events can be natural, magical, technological, or dragon activity.
+- A storyteller paces events based on each colony's state, as in RimWorld. The host picks its style (for example calm, balanced, or brutal).
+- Most events are local to one area or colony. A few rare ones affect the whole world.
+- Dragon activity includes migration, nesting, and waking (rare and major). Where dragons go, the land shifts toward a dragon-land biome.
 - Regrowth runs on game time. The host can also tune the regrowth rate separately, for example to make a harsh or lush world.
 - Players can help regrowth along, for example by planting, raising animals, terraforming, or using spells or machines.
 
 ## Design
 
-The world keeps itself alive. Forests, wildlife, ore, and damaged land all come back over time, at a rate the host can tune. Players can speed this up but can't do lasting harm. Day and night, seasons, and weather change conditions across varied biomes. Events break up the routine: natural disasters, magic surges, old machines waking, and dragons on the move.
+The world keeps itself alive. Grass, forests, wildlife, ore, and damaged land all come back over time, each at its own pace, scaled by a rate the host can tune. Even the ruins of lost colonies are slowly reclaimed. Players can speed regrowth up but can't do lasting harm.
+
+The world mixes ordinary climates with magical, tech-blighted, and dragon-shaped regions. Day and night, seasons, and weather matter: crops follow the seasons, magic waxes and wanes, machines suffer in bad weather, and some creatures come out only at certain times.
+
+A storyteller, whose style the host picks, paces events for each colony: natural disasters, magic surges, old machines waking, and dragons that migrate, nest, wake, and reshape the land they pass through. Most events are local; a rare few touch the whole world.
 
 ## Open questions
 
-- Terrain heals over time. Does that include overgrowing the ruins of wiped-out colonies? ([Gameplay loop](../game/gameplay-loop.md) says ruins and loot remain.)
-- Do regrowth rates differ by type (grass fast, forests and ore slow)?
-- Which biomes exist? (May belong in [map generation](map-generation.md).)
-- Do events hit one area or the whole world, and how are they chosen (random, a storyteller like RimWorld's, or triggered by players)?
 - Which specific events exist in each category?
-- What does dragon activity look like (migrating, nesting, waking), and how does it change the area around the dragons?
-- Do day and night or seasons change gameplay (for example, magic stronger at night, crops only in some seasons)?
+- With a storyteller per colony, how does it treat offline colonies (same pacing, gentler, or paused)?

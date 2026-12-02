@@ -12,7 +12,7 @@ Plan: [plans/game/gameplay-loop.md](../../plans/game/gameplay-loop.md)
 - Joining a world always means founding a new colony on the map. A new colony must be a minimum distance from other players' colonies.
 - An invite code from a friend lowers that minimum distance, but only to that friend, so the two can be true neighbors.
 - A colony is wiped out when it has no free colonists: every colonist is dead, captured, or has left. The colony is lost and the player starts a new one.
-- A wiped-out colony's buildings decay into ruins over time. Its items stay where they are, and anyone can scavenge them.
+- A wiped-out colony's buildings decay into ruins over time. Its items stay where they are, and anyone can scavenge them. After a long while, nature slowly reclaims the ruins ([living environment](../world/environment.md)).
 - On login, a player first sees a summary report of what happened while they were away (totals and highlights, such as resources gained or lost, injuries, and completed work), followed by the event log.
 
 ## Design
