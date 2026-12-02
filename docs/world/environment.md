@@ -18,6 +18,7 @@ Plan: [plans/world/environment.md](../../plans/world/environment.md)
 - A storyteller paces events based on each colony's state, as in RimWorld. The host picks its style (for example calm, balanced, or brutal).
 - Most events are local to one area or colony. A few rare ones affect the whole world.
 - While a colony's owner is offline, the storyteller is gentler with it: events still happen, but fewer and milder (for example, no major raids or disasters).
+- Rare world-wide events hit every colony at full strength, whether its owner is online or offline.
 - Dragon activity includes migration, nesting, and waking (rare and major). Where dragons go, the land shifts toward a dragon-land biome.
 - Regrowth runs on game time. The host can also tune the regrowth rate separately, for example to make a harsh or lush world.
 - Players can help regrowth along, for example by planting, raising animals, terraforming, or using spells or machines.
@@ -28,9 +29,8 @@ The world keeps itself alive. Grass, forests, wildlife, ore, and damaged land al
 
 The world mixes ordinary climates with magical, tech-blighted, and dragon-shaped regions. Day and night, seasons, and weather matter: crops follow the seasons, magic waxes and wanes, machines suffer in bad weather, and some creatures come out only at certain times.
 
-A storyteller, whose style the host picks, paces events for each colony: natural disasters, magic surges, old machines waking, and dragons that migrate, nest, wake, and reshape the land they pass through. Most events are local; a rare few touch the whole world. The storyteller goes easier on colonies whose owners are offline.
+A storyteller, whose style the host picks, paces events for each colony: natural disasters, magic surges, old machines waking, and dragons that migrate, nest, wake, and reshape the land they pass through. Most events are local; a rare few touch the whole world. The storyteller goes easier on colonies whose owners are offline, but world-wide events hit everyone equally.
 
 ## Open questions
 
-- Which specific events exist in each category?
-- Do rare world-wide events also hit offline colonies at full strength, or are they softened too?
+- Which specific events exist in each category? (Content list, deferred.)

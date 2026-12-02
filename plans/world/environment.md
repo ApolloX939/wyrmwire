@@ -18,10 +18,12 @@ Design: [docs/world/environment.md](../../docs/world/environment.md)
 - Decided the biome groups, the forms of dragon activity, and how cycles affect crops, magic, machines, and creatures.
 - Rewrote the Design summary.
 - Decided the storyteller is gentler with offline colonies.
+- Decided world-wide events hit all colonies at full strength.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
+- Later: write the list of specific events.
 
 ## Log
 
@@ -29,3 +31,4 @@ Design: [docs/world/environment.md](../../docs/world/environment.md)
 - 2026-12-02: Answered what regrows, player impact, cycles, events, pace, and player help. Wrote the summary.
 - 2026-12-02: Answered ruins, regrowth rates, event selection and reach, biomes, dragon activity, and cycle effects.
 - 2026-12-02: Answered how the storyteller treats offline colonies.
+- 2026-12-02: Answered how world-wide events affect offline colonies.
