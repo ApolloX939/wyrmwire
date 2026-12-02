@@ -12,12 +12,17 @@ Design: [docs/game/gameplay-loop.md](../../docs/game/gameplay-loop.md)
 - Decided joining: always a new colony, a minimum distance from others; an invite code places it near a friend.
 - Decided a wiped-out colony is lost and the player starts over.
 - Wrote the loop summary in the Design section.
+- Decided the host can change speed and pause at any time.
+- Decided invite codes lower the minimum distance to the inviting friend only.
+- Decided "wiped out" means no free colonists, and that ruins and loot remain.
+- Decided the login catch-up is a summary report followed by the event log.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered control, time, goals, joining, and losing. Wrote the summary.
+- 2026-12-02: Answered invite distance, speed and pause, ruins, wipe-out rule, and login catch-up.
