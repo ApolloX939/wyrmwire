@@ -15,6 +15,7 @@ _Not written yet._
 
 ## Open questions
 
+- Does the single-player [tutorial](../game/tutorial.md) run entirely on the player's machine, or start a private local server behind the scenes?
 - Is the server authoritative, or is the game simulated in lockstep on every client?
 - What code is shared between the server and the client?
 - How is the repo laid out (one Cargo workspace, separate crates)?
