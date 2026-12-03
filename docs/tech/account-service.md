@@ -35,6 +35,13 @@ Plan: [plans/tech/account-service.md](../../plans/tech/account-service.md)
 
 - Accounts are kept in PostgreSQL, in the `accounts` and `recovery_codes` tables. Migrations are in `account-service/migrations/` and run through sqlx.
 - Queries are checked at run time, not compile time. The database tests run every query.
+- At startup, the service connects to PostgreSQL and runs any new migrations. While the database isn't up yet (connection refused, or PostgreSQL still starting), it retries every second until a time limit, then exits with an error. Other errors, such as a wrong password, stop it right away.
+
+### Config
+
+- The service reads a TOML config file: `account-service.toml` in the working directory, or the path given with `--config <path>`. If the file is missing, it exits with an error that shows an example.
+- Settings, all under `[database]`: `url` (required), `connect_timeout_secs` (how long to retry at startup, default 30), and `max_connections` (pool size, default 10). Unknown settings are refused, to catch typos.
+- `/account-service.toml` at the repo root is git-ignored, since a real one holds the database password. The dev configs are in `dev/`.
 
 ### Logins and world servers
 

@@ -45,9 +45,9 @@ command = "cargo"
 args = ["run", "-p", "wyrmwire-world-server"]
 
 [tasks.run-account]
-description = "Run the account service."
+description = "Run the account service against the dev stack's PostgreSQL (docker compose up -d postgres)."
 command = "cargo"
-args = ["run", "-p", "wyrmwire-account-service"]
+args = ["run", "-p", "wyrmwire-account-service", "--", "--config", "dev/account-service.local.toml"]
 
 # --- Godot client ----------------------------------------------------------
 

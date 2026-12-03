@@ -23,5 +23,9 @@ rustc-ice-*.txt
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
+# A host's own account service config (holds the database password).
+# Dev configs live in dev/.
+/account-service.toml
+
 # Godot editor cache and imports (regenerated on open)
 client/godot/.godot/

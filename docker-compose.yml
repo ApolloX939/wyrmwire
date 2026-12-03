@@ -25,8 +25,9 @@ services:
     build:
       context: .
       dockerfile: account-service/Dockerfile
-    environment:
-      DATABASE_URL: postgres://wyrmwire:wyrmwire-dev@postgres:5432/wyrmwire_accounts
+    command: ["wyrmwire-account-service", "--config", "/config/account-service.toml"]
+    volumes:
+      - ./dev/account-service.toml:/config/account-service.toml:ro
     depends_on:
       postgres:
         condition: service_healthy

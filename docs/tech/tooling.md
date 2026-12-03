@@ -42,12 +42,12 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
 - cargo-make is the task runner (`Makefile.toml`). Godot tasks find Godot through the `GODOT` environment variable (the path to the Godot executable; default `godot` on the PATH). Main tasks:
   - `test-all`: format check, clippy, Rust tests, and the Godot smoke test,
   - `godot-smoke`: builds the extension and checks, in headless mode, that Godot loads it,
-  - `run-world`, `run-account`, `run-client`,
+  - `run-world`, `run-account`, `run-client` (`run-account` uses `dev/account-service.local.toml`, which points at the dev stack's PostgreSQL),
   - `dev-up` and `dev-down`: the Docker dev stack,
   - `deny`: the dependency audit,
   - `test-db`: all Rust tests, including the database tests.
 - The pre-commit hook runs `cargo fmt --check` and clippy when Rust or Cargo files are staged, then the spell check.
-- The dev stack (`docker-compose.yml`) runs PostgreSQL 19 with two databases (`wyrmwire_accounts` and `wyrmwire_world`), the account service, and a world server. Its password is for local development only.
+- The dev stack (`docker-compose.yml`) runs PostgreSQL 19 with two databases (`wyrmwire_accounts` and `wyrmwire_world`), the account service, and a world server. Its password is for local development only. The account service there reads `dev/account-service.toml`, mounted into the container.
 - The dependency audit uses cargo-deny with `deny.toml`, in CI and through `cargo make deny`. Allowed licenses are Apache-2.0, MIT, MPL-2.0, and Unicode-3.0. Other licenses are allowed one crate at a time: `foldhash` (Zlib, through sqlx).
 
 ## Design

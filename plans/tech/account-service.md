@@ -25,12 +25,12 @@ Design: [docs/tech/account-service.md](../../docs/tech/account-service.md)
 - Decided the username, password, recovery code, and lockout rules.
 - Built the account core as a library: sign-up, login, lockout, recovery with a code, and regenerating codes. Unit tests use an in-memory store and a test clock.
 - Added the PostgreSQL store with sqlx migrations, and database tests (`cargo make test-db`).
+- Added the TOML config file, and connecting with retries and running migrations at startup.
 
 ## Next
 
 - Review the decisions and summary.
 - Network API for the account core (waits on networking).
-- Run the migrations and connect to PostgreSQL when the service starts.
 - Rate limits per address, and login alerts.
 
 ## Log
@@ -40,3 +40,4 @@ Design: [docs/tech/account-service.md](../../docs/tech/account-service.md)
 - 2026-12-02: Answered recovery codes, help desk roles, granting admin, host tokens, and login protections.
 - 2026-12-02: Set up the account-service crate skeleton.
 - 2026-12-02: Built the account core and the PostgreSQL store.
+- 2026-12-02: Added the config file, and connecting and migrating at startup.

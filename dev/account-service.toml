@@ -1,0 +1,6 @@
+# Account service config for the Docker dev stack (docker-compose.yml).
+# The password is for local development only.
+[database]
+url = "postgres://wyrmwire:wyrmwire-dev@postgres:5432/wyrmwire_accounts"
+connect_timeout_secs = 30
+max_connections = 10

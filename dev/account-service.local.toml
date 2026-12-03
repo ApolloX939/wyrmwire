@@ -1,0 +1,7 @@
+# Account service config for running on this machine (cargo make
+# run-account) against the dev stack's PostgreSQL.
+# The password is for local development only.
+[database]
+url = "postgres://wyrmwire:wyrmwire-dev@localhost:5432/wyrmwire_accounts"
+connect_timeout_secs = 30
+max_connections = 10
