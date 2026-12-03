@@ -15,7 +15,7 @@ Each plan has:
 | Game | [Core gameplay loop](game/gameplay-loop.md) | In progress |
 | Game | [Factions and units](game/factions-and-units.md) | In progress |
 | Game | [Economy and resources](game/economy.md) | In progress |
-| Game | [Combat](game/combat.md) | Not started |
+| Game | [Combat](game/combat.md) | In progress |
 | Game | [Research tree](game/research-tree.md) | In progress |
 | Game | [Tutorial and single-player](game/tutorial.md) | Not started |
 | World | [Setting](world/setting.md) | Not started |
