@@ -16,7 +16,7 @@ Plan: [plans/game/factions-and-units.md](../../plans/game/factions-and-units.md)
 
 - Colonists can be humans, fantasy races, or constructs (golems, automatons, robots). Constructs have different needs, such as power and repair instead of food and sleep.
 - Tamed creatures can work or fight for the colony. They aren't full colonists, but they're part of the colony.
-- Fantasy races are classic ones, given a Wyrmwire twist: elves, dwarves, orcs, gnomes, and halflings.
+- Fantasy races are classic ones, given a Wyrmwire twist: elves, dwarves, orcs, gnomes, and halflings. Each race's twist is in the [setting](../world/setting.md).
 - Colonists do all the fighting, as in RimWorld: they're drafted when needed, helped by tamed creatures, constructs, summons, and defenses. There are no dedicated soldier units.
 - Young dragons (hatchlings and juveniles) can be tamed and raised. Adult dragons can never be tamed. Taming needs a discovery plus a fusion project in the [research tree](research-tree.md).
 - Colonists have skills that improve with use, personality traits, needs and mood (low mood can cause breakdowns), and health tracked by body part (injuries, illness, and magic or mechanical prosthetics).
@@ -43,5 +43,4 @@ There are no fixed player factions. Every colony starts from the same core plus 
 
 ## Open questions
 
-- What is each race's Wyrmwire twist? (Belongs in [setting](../world/setting.md).)
 - Which starting backgrounds exist? (Content list, deferred until races, research, and economy are designed.)

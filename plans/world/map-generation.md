@@ -2,16 +2,23 @@
 
 Design: [docs/world/map-generation.md](../../docs/world/map-generation.md)
 
-**Status:** Not started
+**Status:** In progress
 
 ## Done
 
-Nothing yet.
+- Decided maps are procedurally generated.
+- Decided on a world map plus local maps, with caravans between them.
+- Decided the host can set size, biome mix, resources, and danger.
+- Decided local maps are generated on demand.
+- Decided invited friends settle on adjacent tiles.
+- Decided colonies can found outposts on other tiles.
+- Wrote the summary in the Design section.
 
 ## Next
 
-- Answer the open questions in the design doc.
+- Answer the remaining open questions in the design doc.
 
 ## Log
 
 - 2026-12-02: Plan created.
+- 2026-12-02: Answered map source, structure, host settings, neighbors, outposts, and when local maps are generated. Wrote the summary.

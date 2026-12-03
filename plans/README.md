@@ -18,10 +18,10 @@ Each plan has:
 | Game | [Combat](game/combat.md) | In progress |
 | Game | [Research tree](game/research-tree.md) | In progress |
 | Game | [Tutorial and single-player](game/tutorial.md) | Not started |
-| World | [Setting](world/setting.md) | Not started |
+| World | [Setting](world/setting.md) | In progress |
 | World | [Living environment](world/environment.md) | In progress |
-| World | [Map generation](world/map-generation.md) | Not started |
-| World | [Story and lore](world/story.md) | Not started |
+| World | [Map generation](world/map-generation.md) | In progress |
+| World | [Story and lore](world/story.md) | In progress |
 | Tech | [Architecture overview](tech/architecture.md) | Not started |
 | Tech | [Server](tech/server.md) | Not started |
 | Tech | [Client](tech/client.md) | Not started |
