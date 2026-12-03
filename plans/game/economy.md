@@ -13,12 +13,19 @@ Design: [docs/game/economy.md](../../docs/game/economy.md)
 - Decided player trade is both live and through trade posts that work while owners are offline.
 - Decided production chains sit between RimWorld depth and deeper chains.
 - Wrote the summary in the Design section.
+- Decided production chains grow deeper with research.
+- Decided on one world coin.
+- Decided trade posts can be raided by AI only.
+- Decided magical and tech materials come mostly from matching regions.
+- Decided how power and mana are generated.
+- Rewrote the Design summary.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered resource model, resource groups, power and mana, trade, player trade, and production depth. Wrote the summary.
+- 2026-12-02: Answered chain depth, currency, trade post raids, material sources, and power and mana generation.
