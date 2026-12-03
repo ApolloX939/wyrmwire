@@ -13,6 +13,11 @@ Design: [docs/game/combat.md](../../docs/game/combat.md)
 - Decided fights continue if a player logs out, and the shield goes up after.
 - Decided a winning attacker can loot, capture, destroy, and wipe out.
 - Wrote the summary in the Design section.
+- Decided wars end by peace with terms or surrender.
+- Decided the war agreement sets the warning period.
+- Decided a fight after logout ends at a time limit or when the attackers leave.
+- Decided prisoners can be recruited, ransomed, released, or traded.
+- Rewrote the Design summary.
 
 ## Next
 
@@ -22,3 +27,4 @@ Design: [docs/game/combat.md](../../docs/game/combat.md)
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered PvP opt-in, combat style, magic and machines, spell power, logging out mid-fight, and what winners can do. Wrote the summary.
+- 2026-12-02: Answered ending wars, warning period, fight end after logout, and prisoners.
