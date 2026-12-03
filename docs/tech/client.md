@@ -14,6 +14,9 @@ Plan: [plans/tech/client.md](../../plans/tech/client.md)
 - The art style is clean and illustrated: simple, flat, readable shapes, as in RimWorld.
 - The world map and local maps are separate views. The world map view handles caravans, outposts, and travel; the local map view shows a colony or outpost. Players switch between them.
 - A player with several maps (a colony plus outposts) sees one map at a time and switches between them with tabs or a list.
+- Only the map a player is viewing runs at full detail on the server. Their other maps use the coarse update, and catch up when the player switches to them ([architecture](architecture.md)).
+- The UI uses Godot's built-in Control nodes, with themes.
+- Accessibility settings planned from the start: UI scale, colorblind modes (and never relying on color alone), and key rebinding for every action.
 
 ## Design
 
@@ -30,6 +33,4 @@ The client is a Godot 4 game with a Rust core. The Rust extension connects to th
 
 ## Open questions
 
-- Does an online player's whole holding (colony and outposts) run at full detail, or only the map they're viewing? ([architecture](architecture.md) says maps with an online player run at full detail.)
-- Which UI approach: Godot's built-in Control nodes, or something else?
-- Are there accessibility settings to plan for early (UI scale, colorblind modes, key rebinding)?
+None for now.

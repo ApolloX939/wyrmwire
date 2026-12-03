@@ -33,3 +33,4 @@ Design: [docs/tech/architecture.md](../../docs/tech/architecture.md)
 - 2026-12-02: Answered authority, shared code, tutorial hosting, repo layout, accounts, hosting, simulation scope, and storage. Wrote the summary.
 - 2026-12-02: Answered coarse update, catch-up, visiting offline colonies, tutorial storage, and account service features.
 - 2026-12-02: Answered when a visited map drops back to coarse; deferred the coarse update rate.
+- 2026-12-02: Client topic changed full detail to the viewed map only; updated this doc.

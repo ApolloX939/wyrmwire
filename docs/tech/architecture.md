@@ -17,9 +17,9 @@ Plan: [plans/tech/architecture.md](../../plans/tech/architecture.md)
   - version checks, telling clients and servers which game versions are current or compatible,
   - a friends list, showing which worlds friends are in.
 - Worlds are hosted on a standalone, self-hosted server program that anyone can run on a PC or a VPS. The host is whoever runs it.
-- Simulation detail depends on who's online:
-  - Local maps with an online player run at full detail.
-  - Local maps whose owners are offline, and unsettled maps, run a cheaper, coarser update and catch up in detail when visited.
+- Simulation detail depends on who's looking:
+  - A local map runs at full detail while a player is viewing it. An online player's other maps (for example, outposts they aren't viewing) use the coarse update, and catch up when the player switches to them ([client](client.md)).
+  - Local maps whose owners are offline, and unsettled maps, also run a cheaper, coarser update and catch up in detail when visited.
   - The coarse update is an aggregate model with no individual pathfinding. Every batch of time, it computes totals from priorities, colonists' skills, and stock: work done, resources produced and used, needs, mood and health trends, and regrowth. Events are resolved with simplified rules (for example, defense strength against event strength). Results and events are logged.
   - On catch-up, the coarse results are applied to the detailed map (items placed in stockpiles, buildings progressed, injuries applied), then full detail resumes. The returning player's summary report ([gameplay loop](../game/gameplay-loop.md)) comes from the coarse log.
   - Other players can visit an offline colony's map, for example to trade at its trade post. The map catches up and switches to full detail while they're there. The colony stays shielded from them ([concept](../game/concept.md)).
@@ -40,7 +40,7 @@ Plan: [plans/tech/architecture.md](../../plans/tech/architecture.md)
    |  World server (self-hosted)      |
    |  Rust async, authoritative       |
    |  uses: sim crate, protocol crate |
-   |  full sim: online players' maps  |
+   |  full sim: maps being viewed     |
    |  coarse sim: everything else     |
    +------+-------------------+-------+
           |                   |
@@ -62,7 +62,7 @@ godot/        Godot project
 docs/  plans/  assets/
 ```
 
-A host runs the world server, ideally with PostgreSQL in Docker. Players log in through the central account service, connect to the world server, and send commands. The server runs everything authoritatively, at full detail where players are online and coarsely elsewhere, while clients predict locally to stay responsive. Offline colonies run on an aggregate model that logs what happened; when anyone arrives, the results are applied to the map and full detail resumes. The tutorial uses the same server code, started inside the client and kept in memory.
+A host runs the world server, ideally with PostgreSQL in Docker. Players log in through the central account service, connect to the world server, and send commands. The server runs everything authoritatively, at full detail on maps players are viewing and coarsely elsewhere, while clients predict locally to stay responsive. Offline colonies run on an aggregate model that logs what happened; when anyone arrives, the results are applied to the map and full detail resumes. The tutorial uses the same server code, started inside the client and kept in memory.
 
 The crate names and the `accounts/` crate above are a starting layout, not a decision.
 

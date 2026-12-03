@@ -34,14 +34,14 @@ Plan: [plans/tech/server.md](../../plans/tech/server.md)
  |  simulation threads (bevy_ecs, shared sim crate)    |
  |    fixed thread pool (rayon)                        |
  |    full-detail maps (20 ticks/sec x game speed)     |
- |    coarse update for offline and unsettled maps     |
+ |    coarse update for all maps not being viewed      |
  +-----------------------------------------------------+
         |                                   |
    PostgreSQL via sqlx                console / TOML config
    (Docker preferred)                 in-game admin
 ```
 
-The async side handles everything that waits on the outside world: player connections, logins checked with the account service, and database saves. The simulation threads do the heavy work of running the world, full detail where players are online and the coarse model elsewhere, and exchange commands and results with the async side over channels. The server saves changed state about once a minute, and immediately after anything that must not be lost. Hosts set up the world with a TOML config file and manage it from the console or from inside the game: players, world settings, and access. Debug tools stay hidden behind a deliberate developer switch. Backups run on a schedule and on command.
+The async side handles everything that waits on the outside world: player connections, logins checked with the account service, and database saves. The simulation threads do the heavy work of running the world, full detail on maps players are viewing and the coarse model elsewhere, and exchange commands and results with the async side over channels. The server saves changed state about once a minute, and immediately after anything that must not be lost. Hosts set up the world with a TOML config file and manage it from the console or from inside the game: players, world settings, and access. Debug tools stay hidden behind a deliberate developer switch. Backups run on a schedule and on command.
 
 ## Open questions
 

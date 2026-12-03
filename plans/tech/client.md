@@ -13,13 +13,17 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - Decided on separate world map and local map views.
 - Decided players switch between their maps one at a time.
 - Wrote the summary and diagram in the Design section.
+- Decided only the viewed map runs at full detail (updated the architecture and server docs to match).
+- Decided on Godot Control nodes for UI.
+- Decided to plan UI scale, colorblind modes, and key rebinding from the start.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
 - At setup: check and pin the current Godot 4 and gdext versions.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered view, Godot version and binding, Rust and GDScript split, platforms, map views, multiple maps, and art style. Wrote the summary.
+- 2026-12-02: Answered full-detail scope, UI approach, and accessibility.
