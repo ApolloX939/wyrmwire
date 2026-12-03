@@ -5,6 +5,7 @@ members = [
     "shared/protocol",
     "world-server",
     "account-service",
+    "client/extension",
 ]
 
 [workspace.package]

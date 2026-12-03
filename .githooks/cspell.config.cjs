@@ -1,5 +1,5 @@
 // cSpell config for the pre-commit hook.
-// The word list and language live in .vscode/settings.json, so the editor and
+// The word list, language, and ignored paths live in .vscode/settings.json, so the editor and
 // the hook share one list. Add new words there, not here.
 const fs = require("fs");
 const path = require("path");
@@ -17,5 +17,10 @@ module.exports = {
   version: "0.2",
   language: settings["cSpell.language"] || "en-US",
   words: settings["cSpell.words"] || [],
-  ignorePaths: [".git/**", "target/**", "**/node_modules/**"],
+  ignorePaths: [
+    ".git/**",
+    "target/**",
+    "**/node_modules/**",
+    ...(settings["cSpell.ignorePaths"] || []),
+  ],
 };

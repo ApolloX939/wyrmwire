@@ -3,24 +3,36 @@
   "cSpell.language": "en-US",
   "cSpell.words": [
     "ACMR",
+    "cdylib",
     "clippy",
     "codexes",
     "dockerized",
     "Factorio",
     "gdext",
+    "gdextension",
     "halflings",
     "hatchlings",
+    "libwyrmwire",
     "linecap",
     "linejoin",
     "MSVC",
+    "onready",
     "pathfinding",
+    "printerr",
+    "reloadable",
+    "rlib",
     "rustc",
     "Segoe",
     "sqlx",
     "terraforming",
+    "tscn",
     "tspan",
     "unban",
     "wyrm",
     "Wyrmwire"
+  ],
+  // Godot .uid files hold random IDs, not words.
+  "cSpell.ignorePaths": [
+    "**/*.uid"
   ]
 }

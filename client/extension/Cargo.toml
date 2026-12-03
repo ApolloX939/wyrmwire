@@ -1,0 +1,15 @@
+[package]
+name = "wyrmwire-client"
+description = "Wyrmwire client: the Rust GDExtension loaded by the Godot project."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wyrmwire-sim.workspace = true
+wyrmwire-protocol.workspace = true
+godot = { version = "0.5.6", features = ["api-4-7"] }
