@@ -3164,6 +3164,7 @@ dependencies = [
 name = "wyrmwire-world-server"
 version = "0.1.0"
 dependencies = [
+ "rayon",
  "serde",
  "thiserror",
  "tokio",
