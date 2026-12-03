@@ -33,6 +33,7 @@
     "Seedable",
     "Segoe",
     "serde",
+    "splitmix",
     "sqlx",
     "Swatinem",
     "terraforming",

@@ -1,6 +1,7 @@
 //! Wyrmwire game rules and world simulation, shared by the servers and the client.
 
 pub mod map;
+pub mod rng;
 pub mod terrain;
 
 /// Full-detail simulation ticks per second at normal game speed.
