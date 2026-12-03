@@ -13,3 +13,10 @@ rand_pcg = "0.10.3"
 ron = "0.12.3"
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.21"
+
+[dev-dependencies]
+criterion = "0.8.2"
+
+[[bench]]
+name = "sim"
+harness = false

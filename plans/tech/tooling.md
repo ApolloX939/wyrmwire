@@ -35,3 +35,4 @@ Design: [docs/tech/tooling.md](../../docs/tech/tooling.md)
 - 2026-12-02: Added the pre-commit spell check and the workspace cSpell settings.
 - 2026-12-02: Set up the toolchain pin, cargo-make tasks, dev stack, CI workflow, and dependency audit.
 - 2026-12-02: Added database tests: the `test-db` task and a CI job with PostgreSQL. Allowed Zlib for `foldhash` only.
+- 2026-12-02: Allowed Zlib for all crates (bevy_ecs uses slotmap). Added sim determinism tests and criterion benchmarks (`cargo make bench`).

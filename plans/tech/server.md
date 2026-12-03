@@ -21,10 +21,14 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - Decided the thread pool uses rayon.
 - Decided developer mode and debug tool use are logged for admins only.
 - Set up the world-server crate: prints a startup banner and waits for Ctrl+C on Tokio.
+- Decided game speeds, mixed integer and float math, 32x32 chunks, and RON game data in `shared/data/`.
+- Built the sim core in `shared/sim`: terrain types from RON, the chunked tile map, the seeded RNG, game speed, and the per-map tick loop with commands and a state hash. Determinism tests and benchmarks included.
 
 ## Next
 
 - Review the decisions and summary.
+- Run maps on the rayon pool in the world server.
+- Check command contents (such as terrain ids) before they reach the sim, once commands come from the network.
 
 ## Log
 
@@ -33,3 +37,4 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - 2026-12-02: Answered thread assignment, database library, config format, admin powers, and backups.
 - 2026-12-02: Answered thread pool library and developer mode visibility.
 - 2026-12-02: Set up the world-server crate skeleton.
+- 2026-12-02: Answered sim core questions and built the sim core.

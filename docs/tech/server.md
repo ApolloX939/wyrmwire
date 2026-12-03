@@ -12,6 +12,15 @@ Plan: [plans/tech/server.md](../../plans/tech/server.md)
 - Networking, database access, and account checks run as async tasks. The simulation runs on its own threads, outside the async runtime, and talks to the async tasks over channels, because the simulation is CPU-heavy.
 - Game state is organized as an ECS (Entity-Component-System), using bevy_ecs on its own, without the Bevy engine. It lives in the shared simulation crate, so the client uses the same ECS for prediction.
 - The full-detail simulation runs at 20 ticks per second at normal speed, scaled by the host's game speed setting.
+- Game speeds are paused, 1x, 2x, and 3x (20, 40, or 60 ticks per second). Real time is turned into ticks with integer math. Pausing drops any partial tick.
+- Each map runs as its own ECS world with a single-threaded schedule, so systems always run in the same order. Parallelism comes from running maps side by side on the thread pool.
+- Player commands are queued and applied at the start of the next tick, in the order they arrived.
+- The simulation is deterministic: the same seed and commands give the same state on every machine.
+  - Math is mixed: anything that must agree between server and client (positions, stock, timers) uses integers or fixed-point. Floats are only for client-side visuals.
+  - Random numbers come from a seeded PCG generator, with ranges computed in the sim crate so a library update can't change them. Each map gets its own stream from the world seed.
+  - A state hash (FNV-1a) fingerprints a map's state for checking that the server and a client agree.
+- Maps are tile grids of any size, stored in 32x32 chunks. The map tracks which chunks changed, so saves and network updates can send only those.
+- Game data is defined in RON files in `shared/data/`, embedded in the binaries. Terrain types come first: id, name, passable, path cost, fertility, and a color for drawing until there's art. Saves and network messages refer to a terrain type by its position in the list, so new types go at the end.
 - The server saves to PostgreSQL periodically (changed state, for example every minute), and right away for important events such as trades, peace terms, and a colony being wiped out. A crash loses at most about a minute.
 - Simulation threads come from a fixed pool sized to the machine's CPU, built with rayon. Maps run as work items on the pool.
 - Database access uses sqlx, including its migrations.

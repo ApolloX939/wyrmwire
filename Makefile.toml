@@ -34,6 +34,11 @@ env = { DATABASE_URL = { value = "postgres://wyrmwire:wyrmwire-dev@localhost:543
 command = "cargo"
 args = ["test", "--workspace", "--", "--include-ignored"]
 
+[tasks.bench]
+description = "Run the sim benchmarks. Reports are in target/criterion/."
+command = "cargo"
+args = ["bench", "-p", "wyrmwire-sim"]
+
 [tasks.deny]
 description = "Check dependencies for security advisories and licenses."
 command = "cargo"
