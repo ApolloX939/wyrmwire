@@ -20,6 +20,7 @@ Plan: [plans/world/environment.md](../../plans/world/environment.md)
 - While a colony's owner is offline, the storyteller is gentler with it: events still happen, but fewer and milder (for example, no major raids or disasters).
 - Rare world-wide events hit every colony at full strength, whether its owner is online or offline.
 - Dragon activity includes migration, nesting, and waking (rare and major). Where dragons go, the land shifts toward a dragon-land biome.
+- A rare, major dragon event brings an evil dragon, which several colonies can work together to fight ([setting](setting.md)).
 - Regrowth runs on game time. The host can also tune the regrowth rate separately, for example to make a harsh or lush world.
 - Players can help regrowth along, for example by planting, raising animals, terraforming, or using spells or machines.
 
