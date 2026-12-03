@@ -10,20 +10,27 @@ Plan: [plans/tech/architecture.md](../../plans/tech/architecture.md)
 - Client: Godot with Rust.
 - The server is authoritative: it runs the whole simulation. Clients send commands and display the state they receive, and predict locally so the game feels responsive.
 - Game rules and data types live in a shared simulation crate used by both the server and the client. The client uses it for prediction.
-- The single-player tutorial runs on an embedded server: the client starts the server code on the player's machine, so single-player and multiplayer share one code path.
+- The single-player tutorial runs on an embedded server: the client starts the server code on the player's machine, so single-player and multiplayer share one code path. The tutorial keeps its state in memory only, with no database.
 - The repo is a monorepo: one Cargo workspace (simulation, protocol, server, and the client's Godot extension), plus the Godot project, docs, and assets.
-- A central account service, which the developer runs, holds player accounts and each player's [codex](../world/story.md). World servers check logins with it.
+- A central account service, which the developer runs, holds player accounts and each player's [codex](../world/story.md). World servers check logins with it. It also provides:
+  - a world directory, where hosts list their worlds (public or by invite) so players can find them,
+  - version checks, telling clients and servers which game versions are current or compatible,
+  - a friends list, showing which worlds friends are in.
 - Worlds are hosted on a standalone, self-hosted server program that anyone can run on a PC or a VPS. The host is whoever runs it.
 - Simulation detail depends on who's online:
   - Local maps with an online player run at full detail.
   - Local maps whose owners are offline, and unsettled maps, run a cheaper, coarser update and catch up in detail when visited.
+  - The coarse update is an aggregate model with no individual pathfinding. Every batch of time, it computes totals from priorities, colonists' skills, and stock: work done, resources produced and used, needs, mood and health trends, and regrowth. Events are resolved with simplified rules (for example, defense strength against event strength). Results and events are logged.
+  - On catch-up, the coarse results are applied to the detailed map (items placed in stockpiles, buildings progressed, injuries applied), then full detail resumes. The returning player's summary report ([gameplay loop](../game/gameplay-loop.md)) comes from the coarse log.
+  - Other players can visit an offline colony's map, for example to trade at its trade post. The map catches up and switches to full detail while they're there. The colony stays shielded from them ([concept](../game/concept.md)).
 - World state is stored in a PostgreSQL database. Dockerized setups are supported and preferred.
 
 ## Design
 
 ```
         +-------------------------+
-        |  Account service        |  accounts, codex
+        |  Account service        |  accounts, codex, world
+        |                         |  directory, versions, friends
         |  (central, dev-run)     |
         +-----------+-------------+
                     | login checks
@@ -53,14 +60,12 @@ godot/        Godot project
 docs/  plans/  assets/
 ```
 
-A host runs the world server, ideally with PostgreSQL in Docker. Players log in through the central account service, connect to the world server, and send commands. The server runs everything authoritatively, at full detail where players are online and coarsely elsewhere, while clients predict locally to stay responsive. The tutorial uses the same server code, started inside the client.
+A host runs the world server, ideally with PostgreSQL in Docker. Players log in through the central account service, connect to the world server, and send commands. The server runs everything authoritatively, at full detail where players are online and coarsely elsewhere, while clients predict locally to stay responsive. Offline colonies run on an aggregate model that logs what happened; when anyone arrives, the results are applied to the map and full detail resumes. The tutorial uses the same server code, started inside the client and kept in memory.
 
 The crate names and the `accounts/` crate above are a starting layout, not a decision.
 
 ## Open questions
 
-- Offline colonies must keep working on their priorities, and the storyteller still sends them (gentler) events. What does the coarse update simulate for an offline colony, and how does catch-up produce the summary report a returning player sees ([gameplay loop](../game/gameplay-loop.md))?
-- Can other players visit an offline colony's map (for example, by caravan to trade at its trade post)? If so, does their visit bring that map up to full detail?
-- Does the central account service do anything besides accounts and codexes (for example, a list of public worlds, or server versions)?
-- Does the embedded tutorial server use PostgreSQL too, or a lighter store such as SQLite?
-- Which Godot version and Rust binding? (See [client](client.md).)
+- How often does the coarse update run (the size of a "batch of time")? Decide during prototyping.
+- When a visitor leaves an offline colony's map, does it drop back to the coarse update right away?
+- Which Godot version and Rust binding? (Moved to [client](client.md).)

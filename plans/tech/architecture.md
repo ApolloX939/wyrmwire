@@ -15,6 +15,10 @@ Design: [docs/tech/architecture.md](../../docs/tech/architecture.md)
 - Decided full-detail simulation for online players' maps, coarse simulation with catch-up for everything else.
 - Decided world state is stored in PostgreSQL, with dockerized setups preferred.
 - Wrote the summary and diagrams in the Design section.
+- Decided the coarse update is an aggregate model, and catch-up applies its results.
+- Decided visitors can enter an offline colony's map, which switches it to full detail.
+- Decided the tutorial keeps state in memory only.
+- Decided the account service also provides a world directory, version checks, and a friends list.
 
 ## Next
 
@@ -24,3 +28,4 @@ Design: [docs/tech/architecture.md](../../docs/tech/architecture.md)
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered authority, shared code, tutorial hosting, repo layout, accounts, hosting, simulation scope, and storage. Wrote the summary.
+- 2026-12-02: Answered coarse update, catch-up, visiting offline colonies, tutorial storage, and account service features.
