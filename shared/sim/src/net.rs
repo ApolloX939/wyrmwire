@@ -1,0 +1,552 @@
+//! Conversions between the sim and the network messages: snapshots and
+//! tick updates from a map, commands from players, and a client's copy of
+//! the map rebuilt from what the server sent.
+
+use bevy_ecs::prelude::*;
+use thiserror::Error;
+use wyrmwire_protocol::{
+    ChunkError, MapSnapshot, TickUpdate, Tile, WireChunk, WireColonist, WireCommand,
+};
+
+use crate::colonist::{Name, Position, Walker};
+use crate::map::{CHUNK_TILES, ChunkPos, MapError, TileMap, TilePos};
+use crate::map_sim::{ColonistId, ColonistView, Command, MapSim};
+use crate::terrain::{TerrainDefs, TerrainId};
+
+/// Why a message from the network was refused.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum NetError {
+    #[error("bad map: {0}")]
+    Map(#[from] MapError),
+    #[error("bad chunk: {0}")]
+    Chunk(#[from] ChunkError),
+    #[error("expected {expected} chunks, got {got}")]
+    WrongChunkCount { expected: u64, got: u64 },
+    #[error("chunk ({x}, {y}) sent twice")]
+    DuplicateChunk { x: u32, y: u32 },
+    #[error("chunk ({x}, {y}) is past the map's edge")]
+    ChunkOffMap { x: u32, y: u32 },
+    #[error("unknown terrain {0}")]
+    UnknownTerrain(u16),
+    #[error("unknown colonist {0}")]
+    UnknownColonist(u32),
+}
+
+impl From<TilePos> for Tile {
+    fn from(pos: TilePos) -> Self {
+        Self { x: pos.x, y: pos.y }
+    }
+}
+
+impl From<Tile> for TilePos {
+    fn from(tile: Tile) -> Self {
+        Self::new(tile.x, tile.y)
+    }
+}
+
+impl From<ColonistView> for WireColonist {
+    fn from(view: ColonistView) -> Self {
+        Self {
+            id: view.id.0,
+            name: view.name,
+            tile: view.pos.into(),
+            path: view.path.into_iter().map(Tile::from).collect(),
+            progress: view.progress,
+            step_need: view.step_need,
+            searching: view.searching,
+        }
+    }
+}
+
+impl From<WireColonist> for ColonistView {
+    fn from(wire: WireColonist) -> Self {
+        Self {
+            id: ColonistId(wire.id),
+            name: wire.name,
+            pos: wire.tile.into(),
+            path: wire.path.into_iter().map(TilePos::from).collect(),
+            searching: wire.searching,
+            progress: wire.progress,
+            step_need: wire.step_need,
+        }
+    }
+}
+
+/// Colonists with a component changed (or added) since the last update.
+type ChangedColonist = Or<(
+    Changed<ColonistId>,
+    Changed<Name>,
+    Changed<Position>,
+    Changed<Walker>,
+)>;
+
+impl MapSim {
+    /// The whole map and every colonist, for a player joining.
+    pub fn snapshot(&self) -> MapSnapshot {
+        let map = self.map();
+        MapSnapshot {
+            tick: self.tick(),
+            width: map.width(),
+            height: map.height(),
+            chunks: (0..map.chunks_high())
+                .flat_map(|y| (0..map.chunks_wide()).map(move |x| ChunkPos { x, y }))
+                .map(|pos| wire_chunk(map, pos))
+                .collect(),
+            colonists: self
+                .colonists()
+                .into_iter()
+                .map(WireColonist::from)
+                .collect(),
+        }
+    }
+
+    /// What changed since the last update (or since the sim was made): the
+    /// chunks with changed terrain and the colonists that changed, in full.
+    pub fn tick_update(&mut self) -> TickUpdate {
+        let changed_chunks = self.world.resource_mut::<TileMap>().take_changed_chunks();
+        let map = self.map();
+        let chunks = changed_chunks
+            .into_iter()
+            .map(|pos| wire_chunk(map, pos))
+            .collect();
+        let mut changed: Vec<ColonistId> = self
+            .world
+            .query_filtered::<&ColonistId, ChangedColonist>()
+            .iter(&self.world)
+            .copied()
+            .collect();
+        changed.sort();
+        let colonists = self
+            .colonists()
+            .into_iter()
+            .filter(|view| changed.binary_search(&view.id).is_ok())
+            .map(WireColonist::from)
+            .collect();
+        self.world.clear_trackers();
+        TickUpdate {
+            tick: self.tick(),
+            chunks,
+            colonists,
+            // Colonists can't be removed yet.
+            removed_colonists: Vec::new(),
+        }
+    }
+
+    /// Checks a player's command and queues it for the next tick.
+    pub fn submit_wire(&mut self, command: WireCommand) -> Result<(), NetError> {
+        let command = match command {
+            WireCommand::SetTerrain { tile, terrain } => {
+                if usize::from(terrain) >= self.terrain_defs().len() {
+                    return Err(NetError::UnknownTerrain(terrain));
+                }
+                Command::SetTerrain {
+                    pos: tile.into(),
+                    terrain: TerrainId(terrain),
+                }
+            }
+            WireCommand::MoveTo { colonist, target } => {
+                let id = ColonistId(colonist);
+                let known = self
+                    .world
+                    .query::<&ColonistId>()
+                    .iter(&self.world)
+                    .any(|&c| c == id);
+                if !known {
+                    return Err(NetError::UnknownColonist(colonist));
+                }
+                Command::MoveTo {
+                    colonist: id,
+                    target: target.into(),
+                }
+            }
+        };
+        self.submit(command);
+        Ok(())
+    }
+}
+
+fn wire_chunk(map: &TileMap, pos: ChunkPos) -> WireChunk {
+    let chunk = map.chunk(pos).expect("chunk is on the map");
+    let tiles: Vec<u16> = chunk.tiles().iter().map(|t| t.0).collect();
+    WireChunk::from_tiles(pos.x, pos.y, &tiles)
+}
+
+impl TileMap {
+    /// A client's copy of the map from a snapshot. Every chunk must be sent
+    /// exactly once.
+    pub fn from_snapshot(snapshot: &MapSnapshot, defs: &TerrainDefs) -> Result<Self, NetError> {
+        let (wide, high) = Self::chunks_for(snapshot.width, snapshot.height)?;
+        let expected = u64::from(wide) * u64::from(high);
+        let got = snapshot.chunks.len() as u64;
+        if got != expected {
+            return Err(NetError::WrongChunkCount { expected, got });
+        }
+        let mut seen = vec![false; expected as usize];
+        let mut decoded = Vec::with_capacity(snapshot.chunks.len());
+        for chunk in &snapshot.chunks {
+            let (pos, tiles) = decode_chunk(wide, high, chunk, defs)?;
+            let index = (pos.y * wide + pos.x) as usize;
+            if std::mem::replace(&mut seen[index], true) {
+                return Err(NetError::DuplicateChunk { x: pos.x, y: pos.y });
+            }
+            decoded.push((pos, tiles));
+        }
+        let mut map = Self::new(snapshot.width, snapshot.height, TerrainId(0))?;
+        for (pos, tiles) in decoded {
+            map.replace_chunk(pos, tiles);
+        }
+        map.take_changed_chunks();
+        Ok(map)
+    }
+
+    /// Replaces a chunk with one from a tick update. Changes nothing if the
+    /// chunk is refused.
+    pub fn apply_chunk(&mut self, chunk: &WireChunk, defs: &TerrainDefs) -> Result<(), NetError> {
+        let (pos, tiles) = decode_chunk(self.chunks_wide(), self.chunks_high(), chunk, defs)?;
+        self.replace_chunk(pos, tiles);
+        Ok(())
+    }
+}
+
+/// Checks and unpacks a chunk for a map `wide` by `high` chunks.
+fn decode_chunk(
+    wide: u32,
+    high: u32,
+    chunk: &WireChunk,
+    defs: &TerrainDefs,
+) -> Result<(ChunkPos, [TerrainId; CHUNK_TILES]), NetError> {
+    if chunk.x >= wide || chunk.y >= high {
+        return Err(NetError::ChunkOffMap {
+            x: chunk.x,
+            y: chunk.y,
+        });
+    }
+    let mut tiles = [TerrainId(0); CHUNK_TILES];
+    for (tile, id) in tiles.iter_mut().zip(chunk.tiles()?) {
+        if usize::from(id) >= defs.len() {
+            return Err(NetError::UnknownTerrain(id));
+        }
+        *tile = TerrainId(id);
+    }
+    Ok((
+        ChunkPos {
+            x: chunk.x,
+            y: chunk.y,
+        },
+        tiles,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::{CHUNK_SIZE, ChunkPos, TileMap, TilePos};
+    use crate::map_sim::{ColonistId, ColonistView, Command, MapSim};
+    use crate::terrain::{TerrainDefs, TerrainId};
+    use wyrmwire_protocol::{MapSnapshot, Run, Tile, WireChunk, WireColonist, WireCommand};
+
+    /// A 70x40 grass map (3x2 chunks) with 3 colonists.
+    fn sim() -> MapSim {
+        let defs = TerrainDefs::builtin();
+        let grass = defs.id_of("grass").unwrap();
+        let mut sim = MapSim::new(TileMap::new(70, 40, grass).unwrap(), defs, 42, 7);
+        sim.spawn_starting_colonists(3);
+        sim
+    }
+
+    fn rock() -> TerrainId {
+        TerrainDefs::builtin().id_of("rock").unwrap()
+    }
+
+    /// Every chunk's tiles, row by row.
+    fn terrain(map: &TileMap) -> Vec<Vec<TerrainId>> {
+        map.chunks().map(|chunk| chunk.tiles().to_vec()).collect()
+    }
+
+    #[test]
+    fn the_protocol_and_the_sim_agree_on_chunk_size() {
+        assert_eq!(
+            (CHUNK_SIZE * CHUNK_SIZE) as usize,
+            wyrmwire_protocol::CHUNK_TILES
+        );
+    }
+
+    #[test]
+    fn tiles_convert_both_ways() {
+        let pos = TilePos::new(-3, 17);
+        let tile = Tile::from(pos);
+        assert_eq!(tile, Tile { x: -3, y: 17 });
+        assert_eq!(TilePos::from(tile), pos);
+    }
+
+    #[test]
+    fn colonists_convert_both_ways() {
+        let mut sim = sim();
+        sim.submit(Command::MoveTo {
+            colonist: ColonistId(0),
+            target: TilePos::new(60, 30),
+        });
+        sim.run(15);
+        let view = sim.colonist(ColonistId(0)).unwrap();
+        assert!(!view.path.is_empty());
+        let wire = WireColonist::from(view.clone());
+        assert_eq!(wire.id, 0);
+        assert_eq!(wire.path.len(), view.path.len());
+        assert_eq!(ColonistView::from(wire), view);
+    }
+
+    #[test]
+    fn a_snapshot_has_every_chunk_and_colonist() {
+        let mut sim = sim();
+        sim.run(5);
+        let snapshot = sim.snapshot();
+        assert_eq!(snapshot.tick, 5);
+        assert_eq!((snapshot.width, snapshot.height), (70, 40));
+        let places: Vec<_> = snapshot.chunks.iter().map(|c| (c.x, c.y)).collect();
+        assert_eq!(places, [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]);
+        let colonists: Vec<WireColonist> = sim
+            .colonists()
+            .into_iter()
+            .map(WireColonist::from)
+            .collect();
+        assert_eq!(snapshot.colonists, colonists);
+    }
+
+    #[test]
+    fn a_snapshot_rebuilds_the_same_map() {
+        let mut sim = sim();
+        sim.submit(Command::SetTerrain {
+            pos: TilePos::new(65, 35),
+            terrain: rock(),
+        });
+        sim.step();
+        let defs = TerrainDefs::builtin();
+        let mut copy = TileMap::from_snapshot(&sim.snapshot(), &defs).unwrap();
+        assert_eq!((copy.width(), copy.height()), (70, 40));
+        assert_eq!(terrain(&copy), terrain(sim.map()));
+        assert!(copy.take_changed_chunks().is_empty());
+    }
+
+    #[test]
+    fn the_first_update_sends_new_colonists_and_then_nothing_while_idle() {
+        let mut sim = sim();
+        sim.step();
+        let first = sim.tick_update();
+        assert_eq!(first.tick, 1);
+        assert_eq!(first.colonists.len(), 3);
+        assert!(first.chunks.is_empty());
+        assert!(first.removed_colonists.is_empty());
+        sim.step();
+        let second = sim.tick_update();
+        assert_eq!(second.tick, 2);
+        assert!(second.colonists.is_empty());
+        assert!(second.chunks.is_empty());
+    }
+
+    #[test]
+    fn updates_send_only_changed_chunks() {
+        let mut sim = sim();
+        sim.tick_update();
+        sim.submit(Command::SetTerrain {
+            pos: TilePos::new(40, 5),
+            terrain: rock(),
+        });
+        sim.step();
+        let update = sim.tick_update();
+        assert_eq!(update.chunks.len(), 1);
+        let chunk = &update.chunks[0];
+        assert_eq!((chunk.x, chunk.y), (1, 0));
+        let tiles = chunk.tiles().unwrap();
+        assert_eq!(tiles[5 * 32 + 8], rock().0);
+        sim.step();
+        assert!(sim.tick_update().chunks.is_empty());
+    }
+
+    #[test]
+    fn updates_send_only_colonists_that_changed() {
+        let mut sim = sim();
+        sim.tick_update();
+        sim.submit(Command::MoveTo {
+            colonist: ColonistId(1),
+            target: TilePos::new(36, 22),
+        });
+        let mut sent = 0;
+        for _ in 0..200 {
+            sim.step();
+            let update = sim.tick_update();
+            for colonist in &update.colonists {
+                assert_eq!(colonist.id, 1);
+                let now = WireColonist::from(sim.colonist(ColonistId(1)).unwrap());
+                assert_eq!(*colonist, now);
+                sent += 1;
+            }
+        }
+        assert!(sent > 1, "sent {sent} times");
+        let arrived = sim.colonist(ColonistId(1)).unwrap();
+        assert!(arrived.path.is_empty());
+        sim.step();
+        assert!(sim.tick_update().colonists.is_empty());
+    }
+
+    #[test]
+    fn a_client_map_kept_up_with_updates_matches_the_server() {
+        let defs = TerrainDefs::builtin();
+        let mut sim = sim();
+        let mut copy = TileMap::from_snapshot(&sim.snapshot(), &defs).unwrap();
+        for (i, (x, y)) in [(3, 4), (69, 39), (40, 10), (3, 5), (64, 0)]
+            .into_iter()
+            .enumerate()
+        {
+            sim.submit(Command::SetTerrain {
+                pos: TilePos::new(x, y),
+                terrain: TerrainId(i as u16 % defs.len() as u16),
+            });
+            sim.step();
+            for chunk in &sim.tick_update().chunks {
+                copy.apply_chunk(chunk, &defs).unwrap();
+            }
+        }
+        assert_eq!(terrain(&copy), terrain(sim.map()));
+    }
+
+    #[test]
+    fn wire_commands_become_sim_commands() {
+        let mut sim = sim();
+        sim.submit_wire(WireCommand::SetTerrain {
+            tile: Tile { x: 2, y: 3 },
+            terrain: rock().0,
+        })
+        .unwrap();
+        sim.submit_wire(WireCommand::MoveTo {
+            colonist: 2,
+            target: Tile { x: 10, y: 10 },
+        })
+        .unwrap();
+        sim.step();
+        assert_eq!(sim.map().terrain(TilePos::new(2, 3)), Some(rock()));
+        let colonist = sim.colonist(ColonistId(2)).unwrap();
+        assert!(colonist.searching || !colonist.path.is_empty());
+    }
+
+    #[test]
+    fn wire_commands_with_unknown_ids_are_refused() {
+        let mut sim = sim();
+        let defs = TerrainDefs::builtin();
+        let bad_terrain = defs.len() as u16;
+        assert_eq!(
+            sim.submit_wire(WireCommand::SetTerrain {
+                tile: Tile { x: 2, y: 3 },
+                terrain: bad_terrain,
+            }),
+            Err(NetError::UnknownTerrain(bad_terrain))
+        );
+        assert_eq!(
+            sim.submit_wire(WireCommand::MoveTo {
+                colonist: 3,
+                target: Tile { x: 10, y: 10 },
+            }),
+            Err(NetError::UnknownColonist(3))
+        );
+    }
+
+    fn uniform(x: u32, y: u32, terrain: u16) -> WireChunk {
+        WireChunk {
+            x,
+            y,
+            runs: vec![Run {
+                terrain,
+                length: 1024,
+            }],
+        }
+    }
+
+    fn snapshot(width: u32, height: u32, chunks: Vec<WireChunk>) -> MapSnapshot {
+        MapSnapshot {
+            tick: 0,
+            width,
+            height,
+            chunks,
+            colonists: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn bad_snapshots_are_refused() {
+        let defs = TerrainDefs::builtin();
+        let check = |s: MapSnapshot| TileMap::from_snapshot(&s, &defs).unwrap_err();
+        assert!(matches!(check(snapshot(0, 10, vec![])), NetError::Map(_)));
+        assert_eq!(
+            check(snapshot(40, 10, vec![uniform(0, 0, 0)])),
+            NetError::WrongChunkCount {
+                expected: 2,
+                got: 1
+            }
+        );
+        assert_eq!(
+            check(snapshot(40, 10, vec![uniform(0, 0, 0), uniform(0, 0, 0)])),
+            NetError::DuplicateChunk { x: 0, y: 0 }
+        );
+        assert_eq!(
+            check(snapshot(40, 10, vec![uniform(0, 0, 0), uniform(2, 0, 0)])),
+            NetError::ChunkOffMap { x: 2, y: 0 }
+        );
+        let bad = defs.len() as u16;
+        assert_eq!(
+            check(snapshot(40, 10, vec![uniform(0, 0, 0), uniform(1, 0, bad)])),
+            NetError::UnknownTerrain(bad)
+        );
+        let mut short = uniform(1, 0, 0);
+        short.runs[0].length = 5;
+        assert!(matches!(
+            check(snapshot(40, 10, vec![uniform(0, 0, 0), short])),
+            NetError::Chunk(_)
+        ));
+        // A huge size with few chunks is refused before anything big is made.
+        assert!(matches!(
+            check(snapshot(i32::MAX as u32, i32::MAX as u32, vec![])),
+            NetError::WrongChunkCount { .. }
+        ));
+    }
+
+    #[test]
+    fn a_bad_chunk_update_changes_nothing() {
+        let defs = TerrainDefs::builtin();
+        let mut map = TileMap::new(40, 10, TerrainId(0)).unwrap();
+        let mut bad = uniform(0, 0, 1);
+        bad.runs = vec![
+            Run {
+                terrain: 1,
+                length: 1000,
+            },
+            Run {
+                terrain: defs.len() as u16,
+                length: 24,
+            },
+        ];
+        assert!(map.apply_chunk(&bad, &defs).is_err());
+        assert!(map.apply_chunk(&uniform(5, 0, 1), &defs).is_err());
+        assert!(
+            map.chunks()
+                .all(|c| c.tiles().iter().all(|&t| t == TerrainId(0)))
+        );
+        assert!(map.take_changed_chunks().is_empty());
+    }
+
+    #[test]
+    fn chunk_position_in_wire_chunks_matches_the_map() {
+        let sim = sim();
+        let snapshot = sim.snapshot();
+        let chunk = &snapshot.chunks[4];
+        assert_eq!((chunk.x, chunk.y), (1, 1));
+        let tiles = chunk.tiles().unwrap();
+        let from_map: Vec<u16> = sim
+            .map()
+            .chunk(ChunkPos { x: 1, y: 1 })
+            .unwrap()
+            .tiles()
+            .iter()
+            .map(|t| t.0)
+            .collect();
+        assert_eq!(tiles, from_map);
+    }
+}

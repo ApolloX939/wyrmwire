@@ -69,7 +69,7 @@ struct PendingCommands(Vec<Command>);
 
 /// One map's simulation.
 pub struct MapSim {
-    world: World,
+    pub(crate) world: World,
     schedule: Schedule,
 }
 
@@ -122,6 +122,11 @@ impl MapSim {
 
     pub fn map(&self) -> &TileMap {
         self.world.resource::<TileMap>()
+    }
+
+    /// The map's terrain types.
+    pub fn terrain_defs(&self) -> &TerrainDefs {
+        &self.world.resource::<MapTerrain>().0
     }
 
     /// Adds a colonist on the passable tile nearest `near`. `None` if the

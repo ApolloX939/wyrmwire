@@ -2660,6 +2660,7 @@ dependencies = [
  "ron",
  "serde",
  "thiserror",
+ "wyrmwire-protocol",
 ]
 
 [[package]]

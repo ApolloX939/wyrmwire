@@ -8,7 +8,7 @@ use crate::terrain::TerrainId;
 
 /// Tiles along each side of a chunk.
 pub const CHUNK_SIZE: u32 = 32;
-const CHUNK_TILES: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
+pub(crate) const CHUNK_TILES: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
 
 /// A tile's position on the map. Signed, so neighbors of edge tiles can be
 /// computed and then checked with [`TileMap::contains`].
@@ -69,7 +69,7 @@ fn local_index(x: u32, y: u32) -> usize {
 }
 
 /// Why a map couldn't be made.
-#[derive(Debug, Error, PartialEq, Eq)]
+#[derive(Debug, Clone, Error, PartialEq, Eq)]
 pub enum MapError {
     #[error("maps need a width and height of at least 1 (got {width}x{height})")]
     BadSize { width: u32, height: u32 },
@@ -90,12 +90,8 @@ pub struct TileMap {
 impl TileMap {
     /// A map of the given size, filled with one terrain.
     pub fn new(width: u32, height: u32, fill: TerrainId) -> Result<Self, MapError> {
-        if width == 0 || height == 0 || width > i32::MAX as u32 || height > i32::MAX as u32 {
-            return Err(MapError::BadSize { width, height });
-        }
-        let chunks_wide = width.div_ceil(CHUNK_SIZE);
-        let chunks_high = height.div_ceil(CHUNK_SIZE);
-        let count = (chunks_wide * chunks_high) as usize;
+        let (chunks_wide, chunks_high) = Self::chunks_for(width, height)?;
+        let count = chunks_wide as usize * chunks_high as usize;
         Ok(Self {
             width,
             height,
@@ -104,6 +100,14 @@ impl TileMap {
             chunks: vec![Chunk::filled(fill); count],
             changed: vec![false; count],
         })
+    }
+
+    /// Chunks across and down for a map size, or why the size is bad.
+    pub fn chunks_for(width: u32, height: u32) -> Result<(u32, u32), MapError> {
+        if width == 0 || height == 0 || width > i32::MAX as u32 || height > i32::MAX as u32 {
+            return Err(MapError::BadSize { width, height });
+        }
+        Ok((width.div_ceil(CHUNK_SIZE), height.div_ceil(CHUNK_SIZE)))
     }
 
     pub fn width(&self) -> u32 {
@@ -155,6 +159,19 @@ impl TileMap {
     /// All chunks, row by row.
     pub fn chunks(&self) -> impl Iterator<Item = &Chunk> {
         self.chunks.iter()
+    }
+
+    /// Replaces all of a chunk's tiles. Marks it changed if any differ.
+    ///
+    /// # Panics
+    /// If the chunk is past the edge.
+    pub(crate) fn replace_chunk(&mut self, pos: ChunkPos, tiles: [TerrainId; CHUNK_TILES]) {
+        let index = self.chunk_index(pos);
+        let chunk = &mut self.chunks[index].terrain;
+        if **chunk != tiles {
+            **chunk = tiles;
+            self.changed[index] = true;
+        }
     }
 
     /// The chunks changed since the last call, row by row.
