@@ -25,5 +25,5 @@ Each plan has:
 | Tech | [Architecture overview](tech/architecture.md) | In progress |
 | Tech | [Server](tech/server.md) | In progress |
 | Tech | [Client](tech/client.md) | In progress |
-| Tech | [Networking](tech/networking.md) | Not started |
+| Tech | [Networking](tech/networking.md) | In progress |
 | Tech | [Build, tooling, and CI](tech/tooling.md) | Not started |
