@@ -12,7 +12,7 @@ Plan: [plans/tech/architecture.md](../../plans/tech/architecture.md)
 - Game rules and data types live in a shared simulation crate used by both the server and the client. The client uses it for prediction.
 - The single-player tutorial runs on an embedded server: the client starts the server code on the player's machine, so single-player and multiplayer share one code path. The tutorial keeps its state in memory only, with no database.
 - The repo is a monorepo: one Cargo workspace (simulation, protocol, server, and the client's Godot extension), plus the Godot project, docs, and assets.
-- A central account service, which the developer runs, holds player accounts and each player's [codex](../world/story.md). World servers check logins with it. It also provides:
+- A central account service ([details](account-service.md)), which the developer runs, holds player accounts and each player's [codex](../world/story.md). World servers check logins with it. It also provides:
   - a world directory, where hosts list their worlds (public or by invite) so players can find them,
   - version checks, telling clients and servers which game versions are current or compatible,
   - a friends list, showing which worlds friends are in.

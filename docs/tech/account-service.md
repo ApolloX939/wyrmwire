@@ -1,0 +1,66 @@
+# Account service
+
+The central service the developer runs: accounts, codexes, the world directory, and more.
+
+Plan: [plans/tech/account-service.md](../../plans/tech/account-service.md)
+
+## Decided
+
+### Role
+
+- One central service, run by the developer ([architecture](architecture.md)).
+- It holds player accounts and each player's [codex](../world/story.md).
+- It provides the world directory, version checks, and a friends list.
+- It speaks the same protocol as world servers: UDP with Noise ([networking](networking.md)).
+- It stores its data in PostgreSQL, using sqlx and migrations, and runs in Docker like world servers.
+
+### Accounts
+
+- Players sign up with a username and password. Passwords are hashed with Argon2. No email is needed.
+- At sign-up, the player gets 10 recovery codes. Account recovery needs one of them; without a code, an account can't be recovered.
+- Recovery is requested through a help option at the login screen, all inside the client.
+
+### Logins and world servers
+
+- On login, the service gives the client a signed ticket, valid for about 5 minutes, which world servers check only at connect time ([networking](networking.md)).
+- World servers register their address and public key on startup, using a host token, and send regular heartbeats. The service gives clients the world list and server keys.
+
+### Codex
+
+- When a player unlocks a codex entry, the world server sends it to the account service right away. If the service is down, the entry is queued and retried.
+
+### Administration
+
+- The first (starter) global admin account is created with a command-line command on the service's machine.
+- All other global admin tasks are done from inside the game client.
+- When the service bans an account, it pushes the ban to world servers, which disconnect the player right away.
+- Players can appeal a ban through the help option at the login screen. A player can send at most one appeal every 30 days.
+
+### Outages
+
+- If the account service is down, players already in a world keep playing, since tickets are only checked at connect time. New logins and connections fail until it's back. Codex entries wait in the world server's queue.
+
+## Design
+
+```
+                 account service (developer-run, Docker)
+ +-------------------------------------------------------------+
+ | accounts (username + Argon2 password, 10 recovery codes)    |
+ | login tickets (signed, ~5 min)   codex store                |
+ | world directory + server keys    version checks   friends   |
+ | help desk: recovery requests, ban appeals (1 per 30 days)   |
+ | global admin (starter admin via CLI, then in-client)        |
+ +----------------------------+--------------------------------+
+            UDP + Noise       |       PostgreSQL (sqlx)
+        clients, world servers
+```
+
+Players create an account in the client with just a username and password, and save their 10 recovery codes, because there's no other way back in. Logging in returns a short-lived ticket for joining a world. World servers announce themselves when they start, keep a heartbeat going, and send codex entries as players earn them. The developer sets up the first admin from the command line; from then on, admins work entirely in the client, handling recovery requests, ban appeals, and bans, which reach world servers immediately.
+
+## Open questions
+
+- Is each recovery code single-use, and can a player generate a new set (for example, after using some)?
+- Who handles help requests (recovery and appeals): any global admin, or specific roles?
+- Can global admins grant admin rights to other accounts from the client?
+- How does a host get a host token for their world server (for example, generated in the client from their account)?
+- Are there login protections, such as rate limits or lockouts after failed passwords?

@@ -31,4 +31,5 @@ Each doc has three sections:
 - [Server](tech/server.md)
 - [Client](tech/client.md)
 - [Networking](tech/networking.md)
+- [Account service](tech/account-service.md)
 - [Build, tooling, and CI](tech/tooling.md)
