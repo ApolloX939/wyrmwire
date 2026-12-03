@@ -23,7 +23,7 @@ Each plan has:
 | World | [Map generation](world/map-generation.md) | In progress |
 | World | [Story and lore](world/story.md) | In progress |
 | Tech | [Architecture overview](tech/architecture.md) | In progress |
-| Tech | [Server](tech/server.md) | Not started |
+| Tech | [Server](tech/server.md) | In progress |
 | Tech | [Client](tech/client.md) | Not started |
 | Tech | [Networking](tech/networking.md) | Not started |
 | Tech | [Build, tooling, and CI](tech/tooling.md) | Not started |
