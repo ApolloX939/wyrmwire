@@ -38,6 +38,7 @@
     "rlib",
     "rngs",
     "rustc",
+    "RUSTSEC",
     "rustup",
     "ruzstd",
     "Seedable",
@@ -55,7 +56,8 @@
     "unban",
     "WASD",
     "wyrm",
-    "Wyrmwire"
+    "Wyrmwire",
+    "zstd"
   ],
   // Godot .uid files hold random IDs, not words.
   "cSpell.ignorePaths": [
