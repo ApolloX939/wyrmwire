@@ -17,7 +17,12 @@ const GRASS: TerrainId = TerrainId(1);
 const ROCK: TerrainId = TerrainId(3);
 
 fn sim(size: u32) -> MapSim {
-    MapSim::new(TileMap::new(size, size, GRASS).unwrap(), 42, 1)
+    MapSim::new(
+        TileMap::new(size, size, GRASS).unwrap(),
+        TerrainDefs::builtin(),
+        42,
+        1,
+    )
 }
 
 fn tick(c: &mut Criterion) {

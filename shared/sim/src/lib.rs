@@ -1,5 +1,6 @@
 //! Wyrmwire game rules and world simulation, shared by the servers and the client.
 
+pub mod colonist;
 pub mod data;
 pub mod map;
 pub mod map_sim;

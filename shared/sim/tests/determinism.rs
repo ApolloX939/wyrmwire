@@ -2,9 +2,9 @@
 //! tick, on every machine. Client prediction depends on it.
 
 use wyrmwire_sim::map::{TileMap, TilePos};
-use wyrmwire_sim::map_sim::{Command, MapSim};
+use wyrmwire_sim::map_sim::{ColonistId, Command, MapSim};
 use wyrmwire_sim::rng::SimRng;
-use wyrmwire_sim::terrain::TerrainDefs;
+use wyrmwire_sim::terrain::{TerrainDefs, TerrainId};
 
 const TICKS: u64 = 1_000;
 
@@ -21,12 +21,23 @@ fn scripted(seed: u64) -> (MapSim, Vec<(u64, Command)>) {
                 script_rng.range(-2, 101) as i32,
                 script_rng.range(-2, 71) as i32,
             );
-            let terrain =
-                wyrmwire_sim::terrain::TerrainId(script_rng.below(defs.len() as u64) as u16);
-            (tick, Command::SetTerrain { pos, terrain })
+            // Half terrain changes, half move orders for the 3 colonists.
+            let command = if script_rng.chance_percent(50) {
+                let terrain = TerrainId(script_rng.below(defs.len() as u64) as u16);
+                Command::SetTerrain { pos, terrain }
+            } else {
+                let colonist = ColonistId(script_rng.below(3) as u32);
+                Command::MoveTo {
+                    colonist,
+                    target: pos,
+                }
+            };
+            (tick, command)
         })
         .collect();
-    (MapSim::new(map, seed, 7), script)
+    let mut sim = MapSim::new(map, defs, seed, 7);
+    sim.spawn_starting_colonists(3);
+    (sim, script)
 }
 
 /// Runs the script and returns the state hash after every tick.
@@ -87,4 +98,30 @@ fn maps_running_side_by_side_match_maps_run_alone() {
 fn final_state_never_changes() {
     assert_eq!(*run(42).last().unwrap(), RECORDED);
 }
-const RECORDED: u64 = 1824914298820618307;
+const RECORDED: u64 = 8267423499796326108;
+
+#[test]
+fn the_script_moves_the_colonists() {
+    let (mut sim, mut script) = scripted(42);
+    let start: Vec<_> = sim.colonists().iter().map(|c| c.pos).collect();
+    script.sort_by_key(|(tick, _)| *tick);
+    let mut script = script.into_iter().peekable();
+    let mut walked = 0;
+    for tick in 0..TICKS {
+        while let Some((_, command)) = script.next_if(|(at, _)| *at == tick) {
+            sim.submit(command);
+        }
+        sim.step();
+        walked += sim
+            .colonists()
+            .iter()
+            .filter(|c| !c.path.is_empty())
+            .count();
+    }
+    let end: Vec<_> = sim.colonists().iter().map(|c| c.pos).collect();
+    assert_ne!(start, end);
+    assert!(
+        walked > 500,
+        "colonists walked for only {walked} colonist-ticks"
+    );
+}

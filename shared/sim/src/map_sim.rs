@@ -3,9 +3,15 @@
 
 use bevy_ecs::prelude::*;
 
+pub use crate::colonist::ColonistId;
+use crate::colonist::{BASE_TICKS_PER_TILE, MapPathfinder, Name, Position, Walker, walk};
 use crate::map::{TileMap, TilePos};
+use crate::path::Pathfinder;
 use crate::rng::SimRng;
-use crate::terrain::TerrainId;
+use crate::terrain::{TerrainDefs, TerrainId};
+
+/// Placeholder colonist names, embedded in every binary.
+const NAMES: &str = include_str!("../../data/names.ron");
 
 /// Something a player (or the server) asks the map to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,7 +19,30 @@ pub enum Command {
     /// Changes a tile's terrain. For tests and debugging until building
     /// exists. Ignored off the map.
     SetTerrain { pos: TilePos, terrain: TerrainId },
+    /// Sends a colonist walking to a tile, or as close as it can get.
+    /// Replaces any earlier order. Ignored for unknown colonists.
+    MoveTo {
+        colonist: ColonistId,
+        target: TilePos,
+    },
 }
+
+/// A colonist as seen from outside the sim.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColonistView {
+    pub id: ColonistId,
+    pub name: String,
+    pub pos: TilePos,
+    /// Tiles still to walk, next first.
+    pub path: Vec<TilePos>,
+    /// Progress into the next step, out of `step_need` (0 when standing).
+    pub progress: u32,
+    pub step_need: u32,
+}
+
+/// The next colonist id to hand out.
+#[derive(Resource, Debug, Default)]
+struct NextColonistId(u32);
 
 /// Ticks run so far.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -36,14 +65,16 @@ pub struct MapSim {
 impl MapSim {
     /// A sim for a map. `map_stream` picks this map's random stream from
     /// the world seed, so each map's numbers are independent.
-    pub fn new(map: TileMap, world_seed: u64, map_stream: u64) -> Self {
+    pub fn new(map: TileMap, defs: TerrainDefs, world_seed: u64, map_stream: u64) -> Self {
         let mut world = World::new();
         world.insert_resource(map);
+        world.insert_resource(MapPathfinder(Pathfinder::new(&defs)));
+        world.insert_resource(NextColonistId::default());
         world.insert_resource(Tick(0));
         world.insert_resource(MapRng(SimRng::stream(world_seed, map_stream)));
         world.insert_resource(PendingCommands::default());
         let mut schedule = Schedule::default();
-        schedule.add_systems(apply_commands);
+        schedule.add_systems((apply_commands, walk).chain());
         Self { world, schedule }
     }
 
@@ -73,6 +104,83 @@ impl MapSim {
         self.world.resource::<TileMap>()
     }
 
+    /// Adds a colonist on the passable tile nearest `near`. `None` if the
+    /// map has no passable tile.
+    pub fn spawn_colonist(&mut self, name: &str, near: TilePos) -> Option<ColonistId> {
+        let pos = self
+            .world
+            .resource::<MapPathfinder>()
+            .0
+            .nearest_passable(self.map(), near)?;
+        let mut next = self.world.resource_mut::<NextColonistId>();
+        let id = ColonistId(next.0);
+        next.0 += 1;
+        self.world.spawn((
+            id,
+            Name(name.to_owned()),
+            Position(pos),
+            Walker::new(BASE_TICKS_PER_TILE),
+        ));
+        Some(id)
+    }
+
+    /// Adds `count` colonists with distinct placeholder names, around the
+    /// map's center.
+    pub fn spawn_starting_colonists(&mut self, count: usize) -> Vec<ColonistId> {
+        let mut names: Vec<String> = ron::from_str(NAMES).expect("built-in names are valid");
+        // Shuffle with the map's random numbers (Fisher-Yates).
+        let rng = &mut self.world.resource_mut::<MapRng>().0;
+        for i in (1..names.len()).rev() {
+            let j = rng.below(i as u64 + 1) as usize;
+            names.swap(i, j);
+        }
+        let map = self.map();
+        let center = TilePos::new(map.width() as i32 / 2, map.height() as i32 / 2);
+        const OFFSETS: [(i32, i32); 5] = [(0, 0), (1, 0), (0, 1), (-1, 0), (0, -1)];
+        (0..count)
+            .filter_map(|i| {
+                let (dx, dy) = OFFSETS[i % OFFSETS.len()];
+                let name = &names[i % names.len()];
+                self.spawn_colonist(name, TilePos::new(center.x + dx, center.y + dy))
+            })
+            .collect()
+    }
+
+    /// All colonists, by id.
+    pub fn colonists(&self) -> Vec<ColonistView> {
+        let mut views = Vec::new();
+        let world = &self.world;
+        let pathfinder = &world.resource::<MapPathfinder>().0;
+        let map = self.map();
+        for entity in world.iter_entities() {
+            let (Some(id), Some(name), Some(position), Some(walker)) = (
+                entity.get::<ColonistId>(),
+                entity.get::<Name>(),
+                entity.get::<Position>(),
+                entity.get::<Walker>(),
+            ) else {
+                continue;
+            };
+            let step_need = walker.path.front().map_or(0, |&next| {
+                walker.step_need(pathfinder, map, position.0, next)
+            });
+            views.push(ColonistView {
+                id: *id,
+                name: name.0.clone(),
+                pos: position.0,
+                path: walker.path.iter().copied().collect(),
+                progress: walker.progress,
+                step_need,
+            });
+        }
+        views.sort_by_key(|view| view.id);
+        views
+    }
+
+    pub fn colonist(&self, id: ColonistId) -> Option<ColonistView> {
+        self.colonists().into_iter().find(|view| view.id == id)
+    }
+
     /// A fingerprint of the whole state, for checking that two sims (such
     /// as the server and a client) agree. Stable across machines and
     /// builds.
@@ -87,17 +195,45 @@ impl MapSim {
                 hash.write(&terrain.0.to_le_bytes());
             }
         }
+        for colonist in self.colonists() {
+            hash.write_u64(u64::from(colonist.id.0));
+            hash.write(colonist.name.as_bytes());
+            hash.write_u64(u64::from(colonist.pos.x as u32));
+            hash.write_u64(u64::from(colonist.pos.y as u32));
+            hash.write_u64(u64::from(colonist.progress));
+            hash.write_u64(colonist.path.len() as u64);
+            for tile in &colonist.path {
+                hash.write_u64(u64::from(tile.x as u32));
+                hash.write_u64(u64::from(tile.y as u32));
+            }
+        }
         let mut rng = self.world.resource::<MapRng>().0.clone();
         hash.write_u64(rng.next_u64());
         hash.finish()
     }
 }
 
-fn apply_commands(mut pending: ResMut<PendingCommands>, mut map: ResMut<TileMap>) {
+fn apply_commands(
+    mut pending: ResMut<PendingCommands>,
+    mut map: ResMut<TileMap>,
+    pathfinder: Res<MapPathfinder>,
+    mut colonists: Query<(&ColonistId, &Position, &mut Walker)>,
+) {
     for command in pending.0.drain(..) {
         match command {
             Command::SetTerrain { pos, terrain } => {
                 map.set_terrain(pos, terrain);
+            }
+            Command::MoveTo { colonist, target } => {
+                let Some((_, position, mut walker)) =
+                    colonists.iter_mut().find(|(id, _, _)| **id == colonist)
+                else {
+                    continue;
+                };
+                match pathfinder.0.find(&map, position.0, target) {
+                    Some(path) => walker.follow(target, path.tiles),
+                    None => walker.stop(),
+                }
             }
         }
     }
@@ -132,14 +268,20 @@ impl Fnv1a {
 mod tests {
     use super::*;
     use crate::map::TilePos;
-    use crate::terrain::TerrainId;
+    use crate::terrain::{TerrainDefs, TerrainId};
 
     const SOIL: TerrainId = TerrainId(0);
-    const ROCK: TerrainId = TerrainId(3);
     const SAND: TerrainId = TerrainId(2);
+    const ROCK: TerrainId = TerrainId(3);
+    const DEEP_WATER: TerrainId = TerrainId(5);
 
     fn sim() -> MapSim {
-        MapSim::new(TileMap::new(40, 40, SOIL).unwrap(), 42, 1)
+        MapSim::new(
+            TileMap::new(40, 40, SOIL).unwrap(),
+            TerrainDefs::builtin(),
+            42,
+            1,
+        )
     }
 
     fn set(x: i32, y: i32, terrain: TerrainId) -> Command {
@@ -147,6 +289,17 @@ mod tests {
             pos: TilePos::new(x, y),
             terrain,
         }
+    }
+
+    fn move_to(colonist: ColonistId, x: i32, y: i32) -> Command {
+        Command::MoveTo {
+            colonist,
+            target: TilePos::new(x, y),
+        }
+    }
+
+    fn pos(sim: &MapSim, id: ColonistId) -> TilePos {
+        sim.colonist(id).unwrap().pos
     }
 
     #[test]
@@ -198,12 +351,133 @@ mod tests {
     }
 
     #[test]
-    fn state_hash_includes_the_tick_and_the_rng() {
+    fn state_hash_includes_the_tick_the_rng_and_colonists() {
         let mut a = sim();
         let b = sim();
         a.step();
         assert_ne!(a.state_hash(), b.state_hash());
-        let other_seed = MapSim::new(TileMap::new(40, 40, SOIL).unwrap(), 43, 1);
+        let other_seed = MapSim::new(
+            TileMap::new(40, 40, SOIL).unwrap(),
+            TerrainDefs::builtin(),
+            43,
+            1,
+        );
         assert_ne!(other_seed.state_hash(), b.state_hash());
+        let mut c = sim();
+        c.spawn_colonist("Ash", TilePos::new(1, 1));
+        assert_ne!(c.state_hash(), b.state_hash());
+    }
+
+    #[test]
+    fn spawns_colonists_on_the_nearest_passable_tile() {
+        let mut sim = sim();
+        sim.submit(set(5, 5, DEEP_WATER));
+        sim.step();
+        let a = sim.spawn_colonist("Ash", TilePos::new(2, 3)).unwrap();
+        let b = sim.spawn_colonist("Wren", TilePos::new(5, 5)).unwrap();
+        assert_ne!(a, b);
+        assert_eq!(pos(&sim, a), TilePos::new(2, 3));
+        assert_ne!(pos(&sim, b), TilePos::new(5, 5));
+        let b_pos = pos(&sim, b);
+        assert!(b_pos.x.abs_diff(5) <= 1 && b_pos.y.abs_diff(5) <= 1);
+        let names: Vec<_> = sim.colonists().iter().map(|c| c.name.clone()).collect();
+        assert_eq!(names, ["Ash", "Wren"]);
+    }
+
+    #[test]
+    fn walks_one_soil_tile_every_10_ticks() {
+        let mut sim = sim();
+        let id = sim.spawn_colonist("Ash", TilePos::new(0, 0)).unwrap();
+        sim.submit(move_to(id, 4, 0));
+        sim.run(9);
+        assert_eq!(pos(&sim, id), TilePos::new(0, 0));
+        sim.step();
+        assert_eq!(pos(&sim, id), TilePos::new(1, 0));
+        sim.run(29);
+        assert_eq!(pos(&sim, id), TilePos::new(3, 0));
+        sim.step();
+        assert_eq!(pos(&sim, id), TilePos::new(4, 0));
+        assert!(sim.colonist(id).unwrap().path.is_empty());
+    }
+
+    #[test]
+    fn sand_is_slower_and_diagonals_are_longer() {
+        let mut sim = sim();
+        sim.submit(set(1, 0, SAND));
+        sim.step();
+        let id = sim.spawn_colonist("Ash", TilePos::new(0, 0)).unwrap();
+        sim.submit(move_to(id, 1, 0));
+        sim.run(12);
+        assert_eq!(pos(&sim, id), TilePos::new(0, 0));
+        sim.step();
+        assert_eq!(pos(&sim, id), TilePos::new(1, 0), "sand: 13 ticks");
+
+        let id = sim.spawn_colonist("Wren", TilePos::new(10, 10)).unwrap();
+        sim.submit(move_to(id, 11, 11));
+        sim.run(14);
+        assert_eq!(pos(&sim, id), TilePos::new(10, 10));
+        sim.step();
+        assert_eq!(pos(&sim, id), TilePos::new(11, 11), "diagonal: 15 ticks");
+    }
+
+    #[test]
+    fn unreachable_orders_go_as_close_as_possible() {
+        let mut sim = sim();
+        for y in 0..40 {
+            sim.submit(set(10, y, DEEP_WATER));
+        }
+        sim.step();
+        let id = sim.spawn_colonist("Ash", TilePos::new(5, 5)).unwrap();
+        sim.submit(move_to(id, 20, 5));
+        sim.run(100);
+        assert_eq!(pos(&sim, id), TilePos::new(9, 5));
+    }
+
+    #[test]
+    fn re_routes_when_the_way_is_blocked() {
+        let mut sim = sim();
+        let id = sim.spawn_colonist("Ash", TilePos::new(0, 5)).unwrap();
+        sim.submit(move_to(id, 10, 5));
+        sim.run(20);
+        assert_eq!(pos(&sim, id), TilePos::new(2, 5));
+        sim.submit(set(3, 5, DEEP_WATER));
+        sim.submit(set(3, 4, DEEP_WATER));
+        sim.submit(set(3, 6, DEEP_WATER));
+        sim.run(200);
+        assert_eq!(pos(&sim, id), TilePos::new(10, 5));
+    }
+
+    #[test]
+    fn a_new_order_replaces_the_old_one() {
+        let mut sim = sim();
+        let id = sim.spawn_colonist("Ash", TilePos::new(5, 5)).unwrap();
+        sim.submit(move_to(id, 15, 5));
+        sim.run(20);
+        sim.submit(move_to(id, 5, 5));
+        sim.run(100);
+        assert_eq!(pos(&sim, id), TilePos::new(5, 5));
+    }
+
+    #[test]
+    fn orders_for_unknown_colonists_are_ignored() {
+        let mut sim = sim();
+        sim.submit(move_to(ColonistId(99), 1, 1));
+        sim.step();
+        assert_eq!(sim.tick(), 1);
+    }
+
+    #[test]
+    fn starting_colonists_are_named_and_near_the_center() {
+        let mut sim = sim();
+        let ids = sim.spawn_starting_colonists(3);
+        assert_eq!(ids.len(), 3);
+        let colonists = sim.colonists();
+        let mut names: Vec<_> = colonists.iter().map(|c| c.name.clone()).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), 3, "{names:?}");
+        for colonist in &colonists {
+            assert!(colonist.pos.x.abs_diff(20) <= 2 && colonist.pos.y.abs_diff(20) <= 2);
+        }
     }
 }

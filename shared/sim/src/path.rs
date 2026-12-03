@@ -79,8 +79,9 @@ impl Pathfinder {
                 && self.passable(map, TilePos::new(from.x, from.y + dy)))
     }
 
-    /// The cost of stepping onto `to` from a neighbor, in hundredths.
-    fn step_cost(&self, map: &TileMap, from: TilePos, to: TilePos) -> u32 {
+    /// The cost of stepping onto `to` from a neighbor, in hundredths:
+    /// its path cost times 100, or times 141 for a diagonal.
+    pub fn step_cost(&self, map: &TileMap, from: TilePos, to: TilePos) -> u32 {
         let tile = self.tile_cost(map, to).expect("step checked");
         let factor = if from.x != to.x && from.y != to.y {
             DIAGONAL

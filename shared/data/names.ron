@@ -1,0 +1,7 @@
+// Placeholder colonist names. Starting colonists get distinct names from
+// this list, picked with the map's random numbers.
+[
+    "Ash", "Briar", "Cora", "Dale", "Ember", "Fern", "Gale", "Hazel",
+    "Iris", "Juniper", "Kit", "Lark", "Moss", "Nell", "Oak", "Pip",
+    "Quill", "Reed", "Sage", "Wren",
+]

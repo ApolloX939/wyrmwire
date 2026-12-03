@@ -11,6 +11,9 @@ use wyrmwire_sim::terrain::TerrainDefs;
 fn seed_42_always_makes_the_same_map() {
     let generator = MapGenerator::new(&MapGenSettings::builtin(), &TerrainDefs::builtin()).unwrap();
     let map = generator.generate(250, 250, 42).unwrap();
-    assert_eq!(MapSim::new(map, 0, 0).state_hash(), RECORDED);
+    assert_eq!(
+        MapSim::new(map, TerrainDefs::builtin(), 0, 0).state_hash(),
+        RECORDED
+    );
 }
 const RECORDED: u64 = 8082281312904370639;
