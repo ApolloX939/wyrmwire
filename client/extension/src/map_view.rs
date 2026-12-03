@@ -343,6 +343,7 @@ mod tests {
             name: "Ash".to_owned(),
             pos: TilePos::new(2, 3),
             path: vec![TilePos::new(3, 4)],
+            searching: false,
             progress: 25,
             step_need: 100,
         };

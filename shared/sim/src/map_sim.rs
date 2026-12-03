@@ -4,7 +4,11 @@
 use bevy_ecs::prelude::*;
 
 pub use crate::colonist::ColonistId;
-use crate::colonist::{BASE_TICKS_PER_TILE, MapPathfinder, Name, Position, Walker, walk};
+pub use crate::colonist::PATH_BUDGET;
+use crate::colonist::{
+    BASE_TICKS_PER_TILE, MapPathfinder, Name, PathBudget, PathQueue, Position, Walker, order_walk,
+    run_searches, walk,
+};
 use crate::map::{TileMap, TilePos};
 use crate::path::{Pathfinder, nearest_tile};
 use crate::rng::SimRng;
@@ -35,6 +39,9 @@ pub struct ColonistView {
     pub pos: TilePos,
     /// Tiles still to walk, next first.
     pub path: Vec<TilePos>,
+    /// Whether the route is still being searched for (the path is a best
+    /// guess so far).
+    pub searching: bool,
     /// Progress into the next step, out of `step_need` (0 when standing).
     pub progress: u32,
     pub step_need: u32,
@@ -78,14 +85,22 @@ impl MapSim {
         world.insert_resource(Tick(0));
         world.insert_resource(MapRng(SimRng::stream(world_seed, map_stream)));
         world.insert_resource(PendingCommands::default());
+        world.insert_resource(PathBudget(PATH_BUDGET));
+        world.insert_resource(PathQueue::default());
         let mut schedule = Schedule::default();
-        schedule.add_systems((apply_commands, walk).chain());
+        schedule.add_systems((apply_commands, run_searches, walk).chain());
         Self { world, schedule }
     }
 
     /// Queues a command for the next tick.
     pub fn submit(&mut self, command: Command) {
         self.world.resource_mut::<PendingCommands>().0.push(command);
+    }
+
+    /// Sets how many tiles path searches may explore per tick (default
+    /// [`PATH_BUDGET`]).
+    pub fn set_path_budget(&mut self, tiles: u32) {
+        self.world.resource_mut::<PathBudget>().0 = tiles;
     }
 
     /// Runs one tick.
@@ -185,6 +200,7 @@ impl MapSim {
                 name: name.0.clone(),
                 pos: position.0,
                 path: walker.path.iter().copied().collect(),
+                searching: walker.searching(),
                 progress: walker.progress,
                 step_need,
             });
@@ -217,6 +233,7 @@ impl MapSim {
             hash.write_u64(u64::from(colonist.pos.x as u32));
             hash.write_u64(u64::from(colonist.pos.y as u32));
             hash.write_u64(u64::from(colonist.progress));
+            hash.write_u64(u64::from(colonist.searching));
             hash.write_u64(colonist.path.len() as u64);
             for tile in &colonist.path {
                 hash.write_u64(u64::from(tile.x as u32));
@@ -233,6 +250,7 @@ fn apply_commands(
     mut pending: ResMut<PendingCommands>,
     mut map: ResMut<TileMap>,
     pathfinder: Res<MapPathfinder>,
+    mut queue: ResMut<PathQueue>,
     mut colonists: Query<(&ColonistId, &Position, &mut Walker)>,
 ) {
     for command in pending.0.drain(..) {
@@ -241,15 +259,20 @@ fn apply_commands(
                 map.set_terrain(pos, terrain);
             }
             Command::MoveTo { colonist, target } => {
-                let Some((_, position, mut walker)) =
+                let Some((&id, position, mut walker)) =
                     colonists.iter_mut().find(|(id, _, _)| **id == colonist)
                 else {
                     continue;
                 };
-                match pathfinder.0.find(&map, position.0, target) {
-                    Some(path) => walker.follow(target, path.tiles),
-                    None => walker.stop(),
-                }
+                order_walk(
+                    &pathfinder.0,
+                    &map,
+                    &mut queue,
+                    id,
+                    position.0,
+                    &mut walker,
+                    target,
+                );
             }
         }
     }
@@ -472,6 +495,90 @@ mod tests {
         sim.submit(move_to(id, 5, 5));
         sim.run(100);
         assert_eq!(pos(&sim, id), TilePos::new(5, 5));
+    }
+
+    fn big_sim() -> MapSim {
+        MapSim::new(
+            TileMap::new(200, 200, SOIL).unwrap(),
+            TerrainDefs::builtin(),
+            42,
+            1,
+        )
+    }
+
+    #[test]
+    fn the_path_budget_is_5000_tiles_a_tick() {
+        assert_eq!(PATH_BUDGET, 5_000);
+    }
+
+    #[test]
+    fn long_orders_start_walking_before_the_search_finishes() {
+        let mut sim = big_sim();
+        sim.set_path_budget(50);
+        let id = sim.spawn_colonist("Ash", TilePos::new(5, 100)).unwrap();
+        sim.submit(move_to(id, 190, 100));
+        sim.step();
+        let colonist = sim.colonist(id).unwrap();
+        assert!(colonist.searching);
+        assert!(!colonist.path.is_empty());
+        sim.run(9);
+        assert_eq!(pos(&sim, id), TilePos::new(6, 100));
+        sim.run(2_000);
+        assert_eq!(pos(&sim, id), TilePos::new(190, 100));
+        assert!(!sim.colonist(id).unwrap().searching);
+    }
+
+    #[test]
+    fn the_budget_goes_to_the_oldest_search_first() {
+        let mut sim = big_sim();
+        sim.set_path_budget(50);
+        let a = sim.spawn_colonist("Ash", TilePos::new(5, 50)).unwrap();
+        let b = sim.spawn_colonist("Wren", TilePos::new(5, 150)).unwrap();
+        sim.submit(move_to(a, 190, 50));
+        sim.submit(move_to(b, 190, 150));
+        sim.step();
+        assert!(!sim.colonist(a).unwrap().path.is_empty());
+        let waiting = sim.colonist(b).unwrap();
+        assert!(waiting.searching);
+        assert!(waiting.path.is_empty());
+    }
+
+    #[test]
+    fn walks_back_when_the_first_guess_was_wrong() {
+        // A wall with a gap only at the bottom: the first guesses head
+        // straight for the wall.
+        let mut sim = MapSim::new(
+            TileMap::new(60, 30, SOIL).unwrap(),
+            TerrainDefs::builtin(),
+            42,
+            1,
+        );
+        for y in 0..26 {
+            sim.submit(set(30, y, DEEP_WATER));
+        }
+        sim.step();
+        // A small budget keeps the search running while it walks.
+        sim.set_path_budget(5);
+        let id = sim.spawn_colonist("Ash", TilePos::new(20, 5)).unwrap();
+        sim.submit(move_to(id, 40, 5));
+        let mut furthest_right_while_searching = 0;
+        for _ in 0..3_000 {
+            sim.step();
+            let colonist = sim.colonist(id).unwrap();
+            assert!(
+                sim.map().terrain(colonist.pos) != Some(DEEP_WATER),
+                "walked into water at {:?}",
+                colonist.pos
+            );
+            if colonist.searching {
+                furthest_right_while_searching = furthest_right_while_searching.max(colonist.pos.x);
+            }
+        }
+        assert!(
+            furthest_right_while_searching >= 26,
+            "{furthest_right_while_searching}"
+        );
+        assert_eq!(pos(&sim, id), TilePos::new(40, 5));
     }
 
     #[test]
