@@ -28,6 +28,7 @@ Plan: [plans/game/combat.md](../../plans/game/combat.md)
 - The players set that time limit in their war agreement, up to a maximum the host sets for the world.
 - Either player can offer peace with terms (for example, tribute or returning prisoners). The other side accepts, or the war goes on. A player can also surrender.
 - The game carries out accepted peace terms automatically: tribute and prisoners move on their own once peace is accepted.
+- Peace terms are one-time only (for example, a single payment or returning prisoners). There is no ongoing tribute.
 - A winning attacker can loot items and resources, capture colonists, damage or destroy buildings, and wipe out the colony if every colonist falls.
 - Captured colonists can be recruited, ransomed back to their colony, released, or traded (prisoner swaps, or sold to other colonies or AI factions).
 
@@ -37,4 +38,4 @@ Fights are small and tactical, in the RimWorld style: colonists take cover, trad
 
 ## Open questions
 
-- If peace terms include ongoing tribute and the paying colony can't pay, what happens?
+None for now.

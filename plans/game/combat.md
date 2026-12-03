@@ -20,10 +20,11 @@ Design: [docs/game/combat.md](../../docs/game/combat.md)
 - Rewrote the Design summary.
 - Decided the war agreement sets the fight time limit, capped by a host maximum.
 - Decided peace terms are carried out automatically.
+- Decided peace terms are one-time only, with no ongoing tribute.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
 
 ## Log
 
@@ -31,3 +32,4 @@ Design: [docs/game/combat.md](../../docs/game/combat.md)
 - 2026-12-02: Answered PvP opt-in, combat style, magic and machines, spell power, logging out mid-fight, and what winners can do. Wrote the summary.
 - 2026-12-02: Answered ending wars, warning period, fight end after logout, and prisoners.
 - 2026-12-02: Answered who sets the fight time limit and how peace terms are enforced.
+- 2026-12-02: Answered unpaid tribute: peace terms are one-time only.
