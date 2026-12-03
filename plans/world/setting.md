@@ -16,13 +16,16 @@ Design: [docs/world/setting.md](../../docs/world/setting.md)
 - Decided sky-metal is still found rarely, but only certain AI factions can mint coins.
 - Decided evil dragons appear as a rare, major event that colonies can fight together.
 - Rewrote the Design summary.
+- Decided the fleet carried refugees from a dying world, downed by the dragons through a misunderstanding.
+- Decided the machine collectives are the only coin minters.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered origin of machines, dragons, races, humans, and the coin. Wrote the summary.
 - 2026-12-02: Answered what fell, why, sky-metal, and evil dragons.
+- 2026-12-02: Answered the fleet's origin, why the dragons downed it, and who mints coins.

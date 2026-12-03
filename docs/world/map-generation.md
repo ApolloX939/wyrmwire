@@ -12,14 +12,14 @@ Plan: [plans/world/map-generation.md](../../plans/world/map-generation.md)
 - The world map is generated up front. Each local map is generated in detail when it's first visited or settled.
 - The host picks the world map size and the local map size when creating the world. The world map can't be extended afterward.
 - Each colony has its own local map.
-- Colonies must be at least 7 world tiles apart by default. A friend invited with an invite code settles on an adjacent world tile, so the two are true neighbors ([gameplay loop](../game/gameplay-loop.md)).
+- Colonies must be at least 7 world tiles apart by default. The host can change this distance as a world setting.
+- The size presets (world map in tiles, local maps in cells) will be set during prototyping, once performance is measured. A friend invited with an invite code settles on an adjacent world tile, so the two are true neighbors ([gameplay loop](../game/gameplay-loop.md)).
 - Colonies can found outposts (mines, farms, trade posts) on other tiles. Outposts follow the same rules as the main colony, including the offline shield.
 
 ## Design
 
-The host creates a world by choosing its size, local map size, biome mix, resource richness, and danger, and the game generates a world map to match. Players settle on tiles of that map, each colony on its own detailed local map, generated the first time someone goes there. Colonies start at least 7 tiles apart, but friends who join by invite settle on the tile next door. As colonies grow, they send caravans across the world map and found outposts on other tiles for mining, farming, or trade, protected by the same rules as the colony itself. The world's size is fixed once created.
+The host creates a world by choosing its size, local map size, biome mix, resource richness, and danger, and the game generates a world map to match. Players settle on tiles of that map, each colony on its own detailed local map, generated the first time someone goes there. Colonies start at least 7 tiles apart (the host can change this), but friends who join by invite settle on the tile next door. As colonies grow, they send caravans across the world map and found outposts on other tiles for mining, farming, or trade, protected by the same rules as the colony itself. The world's size is fixed once created.
 
 ## Open questions
 
-- What size presets does the host choose from, for the world map (in tiles) and local maps (in cells)? RimWorld's default local map is 250x250 cells.
-- Can the host change the 7-tile minimum distance, or is it fixed?
+None for now. The size presets are deferred to prototyping.

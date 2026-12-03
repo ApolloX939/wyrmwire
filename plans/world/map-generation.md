@@ -18,13 +18,17 @@ Design: [docs/world/map-generation.md](../../docs/world/map-generation.md)
 - Decided the world map can't be extended after creation.
 - Decided the host picks the world and local map sizes.
 - Rewrote the Design summary.
+- Decided the host can change the minimum distance.
+- Deferred the size presets to prototyping.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
+- During prototyping: set the world and local map size presets.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered map source, structure, host settings, neighbors, outposts, and when local maps are generated. Wrote the summary.
 - 2026-12-02: Answered outpost shielding, minimum distance, extending the map, and map sizes.
+- 2026-12-02: Answered whether the host can change the minimum distance; deferred size presets.
