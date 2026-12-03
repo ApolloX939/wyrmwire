@@ -32,4 +32,4 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - 2026-12-02: Answered runtime, worlds per process, simulation threading, ECS, tick rate, saving, and host admin. Wrote the summary.
 - 2026-12-02: Answered thread assignment, database library, config format, admin powers, and backups.
 - 2026-12-02: Answered thread pool library and developer mode visibility.
-- 2026-12-03: Set up the world-server crate skeleton.
+- 2026-12-02: Set up the world-server crate skeleton.

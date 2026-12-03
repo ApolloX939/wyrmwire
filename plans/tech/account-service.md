@@ -38,5 +38,5 @@ Design: [docs/tech/account-service.md](../../docs/tech/account-service.md)
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered sign-in, recovery, admin, ban appeals, storage, outages, and codex sync. Wrote the summary.
 - 2026-12-02: Answered recovery codes, help desk roles, granting admin, host tokens, and login protections.
-- 2026-12-03: Set up the account-service crate skeleton.
+- 2026-12-02: Set up the account-service crate skeleton.
 - 2026-12-02: Built the account core and the PostgreSQL store.

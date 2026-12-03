@@ -27,4 +27,4 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered view, Godot version and binding, Rust and GDScript split, platforms, map views, multiple maps, and art style. Wrote the summary.
 - 2026-12-02: Answered full-detail scope, UI approach, and accessibility.
-- 2026-12-03: Set up the Godot project and Rust extension; pinned Godot 4.7.2 and godot 0.5.6.
+- 2026-12-02: Set up the Godot project and Rust extension; pinned Godot 4.7.2 and godot 0.5.6.

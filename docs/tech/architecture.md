@@ -49,7 +49,7 @@ Plan: [plans/tech/architecture.md](../../plans/tech/architecture.md)
                                 protocol crate
 ```
 
-Repo layout (one Cargo workspace, set up 2026-12-03):
+Repo layout (one Cargo workspace, set up 2026-12-02):
 
 ```
 Cargo.toml            workspace

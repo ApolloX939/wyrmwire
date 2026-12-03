@@ -33,5 +33,5 @@ Design: [docs/tech/tooling.md](../../docs/tech/tooling.md)
 - 2026-12-02: Answered CI service, CI checks, testing approach, server distribution, client distribution (deferred), and local tooling. Wrote the summary.
 - 2026-12-02: Answered CI OSes, pre-commit setup, version pinning, and task runner.
 - 2026-12-02: Added the pre-commit spell check and the workspace cSpell settings.
-- 2026-12-03: Set up the toolchain pin, cargo-make tasks, dev stack, CI workflow, and dependency audit.
+- 2026-12-02: Set up the toolchain pin, cargo-make tasks, dev stack, CI workflow, and dependency audit.
 - 2026-12-02: Added database tests: the `test-db` task and a CI job with PostgreSQL. Allowed Zlib for `foldhash` only.
