@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod clock;
+pub mod config;
 pub mod hash;
 pub mod password;
 pub mod recovery;
