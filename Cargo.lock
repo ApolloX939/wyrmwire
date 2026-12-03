@@ -3164,9 +3164,13 @@ dependencies = [
 name = "wyrmwire-world-server"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "thiserror",
  "tokio",
+ "toml",
  "wyrmwire-protocol",
  "wyrmwire-sim",
+ "wyrmwire-transport",
 ]
 
 [[package]]

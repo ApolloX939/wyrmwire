@@ -27,5 +27,9 @@ rustc-ice-*.txt
 # Dev configs live in dev/.
 /account-service.toml
 
+# A host's own world server config, and its secret key.
+/world-server.toml
+*.key
+
 # Godot editor cache and imports (regenerated on open)
 client/godot/.godot/

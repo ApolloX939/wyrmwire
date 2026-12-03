@@ -1,5 +1,8 @@
 //! Wyrmwire world server: runs one persistent world.
 
+pub mod config;
+pub mod key_file;
+
 /// The line printed when the server starts.
 pub fn startup_banner() -> String {
     format!(

@@ -3,8 +3,10 @@
 //! packets), and a session refuses counters it has already seen.
 
 use std::fmt;
+use std::str::FromStr;
 
-use snow::params::NoiseParams;
+use snow::params::{DHChoice, NoiseParams};
+use snow::resolvers::{CryptoResolver, DefaultResolver};
 use snow::{Builder, HandshakeState, StatelessTransportState};
 use thiserror::Error;
 
@@ -42,6 +44,45 @@ impl PublicKey {
     }
 }
 
+/// Prints the key as 64 lowercase hex digits.
+impl fmt::Display for PublicKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&to_hex(&self.0))
+    }
+}
+
+/// Why text isn't a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("a key is 64 hex digits")]
+pub struct BadKey;
+
+impl FromStr for PublicKey {
+    type Err = BadKey;
+
+    fn from_str(text: &str) -> Result<Self, BadKey> {
+        parse_hex32(text).map(Self).ok_or(BadKey)
+    }
+}
+
+/// 32 bytes as 64 lowercase hex digits.
+pub fn to_hex(bytes: &[u8; 32]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// 64 hex digits (either case) as 32 bytes.
+pub fn parse_hex32(text: &str) -> Option<[u8; 32]> {
+    let digits = text.as_bytes();
+    if digits.len() != 64 {
+        return None;
+    }
+    let mut bytes = [0; 32];
+    for (byte, pair) in bytes.iter_mut().zip(digits.chunks(2)) {
+        let pair = std::str::from_utf8(pair).ok()?;
+        *byte = u8::from_str_radix(pair, 16).ok()?;
+    }
+    Some(bytes)
+}
+
 /// A static key pair: a server's, or a player account's.
 #[derive(Clone)]
 pub struct Keypair {
@@ -59,6 +100,23 @@ impl Keypair {
             private: pair.private.try_into().expect("X25519 keys are 32 bytes"),
             public: PublicKey::from_slice(&pair.public).expect("X25519 keys are 32 bytes"),
         }
+    }
+
+    /// The key pair with this private key (for loading a saved key).
+    pub fn from_private(private: [u8; 32]) -> Self {
+        let mut dh = DefaultResolver
+            .resolve_dh(&DHChoice::Curve25519)
+            .expect("X25519 is built in");
+        dh.set(&private);
+        Self {
+            private,
+            public: PublicKey::from_slice(dh.pubkey()).expect("X25519 keys are 32 bytes"),
+        }
+    }
+
+    /// The private key, for saving. Keep it secret.
+    pub fn private_key(&self) -> [u8; 32] {
+        self.private
     }
 }
 
@@ -335,5 +393,35 @@ mod tests {
         let key = Keypair::generate().public;
         assert_eq!(PublicKey::from_slice(&key.0), Some(key));
         assert_eq!(PublicKey::from_slice(&[0; 31]), None);
+    }
+
+    #[test]
+    fn a_key_pair_comes_back_from_its_private_key() {
+        let original = Keypair::generate();
+        let restored = Keypair::from_private(original.private_key());
+        assert_eq!(restored.public, original.public);
+        // And it still works in a handshake.
+        let client = Keypair::generate();
+        let (handshake, init) = ClientHandshake::start(&client, &original.public).unwrap();
+        let accepted = accept(&restored, &init).unwrap();
+        assert!(handshake.finish(&accepted.response).is_ok());
+    }
+
+    #[test]
+    fn public_keys_print_and_parse_as_hex() {
+        let key = PublicKey([0xAB; 32]);
+        let text = key.to_string();
+        assert_eq!(text, "ab".repeat(32));
+        assert_eq!(text.parse::<PublicKey>(), Ok(key));
+        assert_eq!(text.to_uppercase().parse::<PublicKey>(), Ok(key));
+        assert!("ab".parse::<PublicKey>().is_err());
+        assert!("zz".repeat(32).parse::<PublicKey>().is_err());
+    }
+
+    #[test]
+    fn hex_round_trips_32_bytes() {
+        let bytes: [u8; 32] = std::array::from_fn(|i| i as u8 * 7);
+        assert_eq!(parse_hex32(&to_hex(&bytes)), Some(bytes));
+        assert_eq!(parse_hex32(" 00"), None);
     }
 }

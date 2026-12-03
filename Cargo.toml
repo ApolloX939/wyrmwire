@@ -18,6 +18,7 @@ publish = false
 [workspace.dependencies]
 wyrmwire-sim = { path = "shared/sim" }
 wyrmwire-protocol = { path = "shared/protocol" }
+wyrmwire-transport = { path = "shared/transport" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal"] }
 
 # Argon2 at its production cost is very slow unoptimized; optimize it even
