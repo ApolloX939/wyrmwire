@@ -24,6 +24,7 @@
     "onready",
     "ORDINALITY",
     "pathfinding",
+    "peekable",
     "printerr",
     "reloadable",
     "rlib",

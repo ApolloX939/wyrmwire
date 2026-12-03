@@ -14,13 +14,9 @@ allow = [
     "MIT",
     "MPL-2.0",
     "Unicode-3.0",
+    "Zlib",
 ]
 confidence-threshold = 0.9
-# Allowed for these crates only.
-exceptions = [
-    # Zlib (permissive), via sqlx -> hashbrown.
-    { crate = "foldhash", allow = ["Zlib"] },
-]
 
 [licenses.private]
 # Our own crates (publish = false) aren't checked.

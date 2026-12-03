@@ -48,7 +48,7 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
   - `test-db`: all Rust tests, including the database tests.
 - The pre-commit hook runs `cargo fmt --check` and clippy when Rust or Cargo files are staged, then the spell check.
 - The dev stack (`docker-compose.yml`) runs PostgreSQL 19 with two databases (`wyrmwire_accounts` and `wyrmwire_world`), the account service, and a world server. Its password is for local development only. The account service there reads `dev/account-service.toml`, mounted into the container.
-- The dependency audit uses cargo-deny with `deny.toml`, in CI and through `cargo make deny`. Allowed licenses are Apache-2.0, MIT, MPL-2.0, and Unicode-3.0. Other licenses are allowed one crate at a time: `foldhash` (Zlib, through sqlx).
+- The dependency audit uses cargo-deny with `deny.toml`, in CI and through `cargo make deny`. Allowed licenses are Apache-2.0, MIT, MPL-2.0, Unicode-3.0, and Zlib.
 
 ## Design
 

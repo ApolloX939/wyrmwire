@@ -1,6 +1,7 @@
 //! The tile map: terrain per tile, stored in 32x32 chunks so saves and
 //! network updates can send only the chunks that changed.
 
+use bevy_ecs::resource::Resource;
 use thiserror::Error;
 
 use crate::terrain::TerrainId;
@@ -52,6 +53,11 @@ impl Chunk {
         }
     }
 
+    /// All tiles, row by row, including any past the map's edge.
+    pub fn tiles(&self) -> &[TerrainId] {
+        &self.terrain[..]
+    }
+
     /// Terrain at a position inside the chunk (0 to 31 on each side).
     pub fn terrain(&self, x: u32, y: u32) -> TerrainId {
         self.terrain[local_index(x, y)]
@@ -70,7 +76,7 @@ pub enum MapError {
 }
 
 /// The terrain of one map.
-#[derive(Debug, Clone)]
+#[derive(Resource, Debug, Clone)]
 pub struct TileMap {
     width: u32,
     height: u32,
@@ -144,6 +150,11 @@ impl TileMap {
     pub fn chunk(&self, pos: ChunkPos) -> Option<&Chunk> {
         (pos.x < self.chunks_wide && pos.y < self.chunks_high)
             .then(|| &self.chunks[self.chunk_index(pos)])
+    }
+
+    /// All chunks, row by row.
+    pub fn chunks(&self) -> impl Iterator<Item = &Chunk> {
+        self.chunks.iter()
     }
 
     /// The chunks changed since the last call, row by row.
