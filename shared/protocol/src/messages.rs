@@ -1,0 +1,126 @@
+//! The messages between clients and world servers.
+
+use serde::{Deserialize, Serialize};
+
+/// A tile position on a map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Tile {
+    pub x: i32,
+    pub y: i32,
+}
+
+/// From a client to a world server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClientMessage {
+    /// The first message on a connection.
+    Hello(Hello),
+    /// Something the player asks the map to do.
+    Command(WireCommand),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hello {
+    pub protocol_version: u32,
+    /// The login ticket from the account service, as it was issued. Empty
+    /// until logins are wired up.
+    pub ticket: Vec<u8>,
+}
+
+/// A player command. Terrain and colonist ids are checked by the server
+/// before they reach the sim.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WireCommand {
+    /// For tests and debugging until building exists.
+    SetTerrain {
+        tile: Tile,
+        terrain: u16,
+    },
+    MoveTo {
+        colonist: u32,
+        target: Tile,
+    },
+}
+
+/// From a world server to a client.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ServerMessage {
+    /// The server accepted the Hello.
+    Welcome(Welcome),
+    /// The server refused the Hello and will close the connection.
+    Rejected(RejectReason),
+    /// The whole map the player is viewing.
+    MapSnapshot(MapSnapshot),
+    /// What changed on that map in one tick.
+    TickUpdate(TickUpdate),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Welcome {
+    /// The world's current tick.
+    pub tick: u64,
+}
+
+/// Why a server refused a connection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RejectReason {
+    /// The client's protocol version differs from the server's.
+    VersionMismatch {
+        server: u32,
+    },
+    BadTicket,
+    Banned,
+    Full,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MapSnapshot {
+    /// The tick this state is from (after it ran).
+    pub tick: u64,
+    pub width: u32,
+    pub height: u32,
+    /// Every chunk, row by row.
+    pub chunks: Vec<WireChunk>,
+    pub colonists: Vec<WireColonist>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TickUpdate {
+    /// The tick that just ran.
+    pub tick: u64,
+    /// Chunks whose terrain changed, in full.
+    pub chunks: Vec<WireChunk>,
+    /// Colonists whose state changed (or who are new), in full.
+    pub colonists: Vec<WireColonist>,
+    pub removed_colonists: Vec<u32>,
+}
+
+/// One 32x32 chunk's terrain, run-length encoded row by row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireChunk {
+    /// Position in chunks.
+    pub x: u32,
+    pub y: u32,
+    pub runs: Vec<Run>,
+}
+
+/// `length` tiles in a row of one terrain type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Run {
+    pub terrain: u16,
+    pub length: u16,
+}
+
+/// A colonist's full state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireColonist {
+    pub id: u32,
+    pub name: String,
+    pub tile: Tile,
+    /// Tiles still to walk, next first.
+    pub path: Vec<Tile>,
+    /// Progress into the next step, out of `step_need`.
+    pub progress: u32,
+    pub step_need: u32,
+    /// Whether the path is still a best guess.
+    pub searching: bool,
+}

@@ -1,8 +1,29 @@
 //! Wyrmwire network messages, shared by the servers and the client.
+//!
+//! Messages are plain Rust types with their own wire structs (not the
+//! sim's types), so the wire format only changes on purpose. Every
+//! encoded message starts with one format byte, then the message.
+
+pub mod messages;
+pub mod wire;
+
+pub use messages::*;
+pub use wire::{DecodeError, decode, encode};
 
 /// Version of the network protocol. Clients and servers compare it to check
 /// they can talk to each other.
 pub const PROTOCOL_VERSION: u32 = 1;
+
+/// Checks a client's protocol version against ours.
+pub fn check_version(client_version: u32) -> Result<(), RejectReason> {
+    if client_version == PROTOCOL_VERSION {
+        Ok(())
+    } else {
+        Err(RejectReason::VersionMismatch {
+            server: PROTOCOL_VERSION,
+        })
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -11,5 +32,16 @@ mod tests {
     #[test]
     fn protocol_version_starts_at_one() {
         assert_eq!(PROTOCOL_VERSION, 1);
+    }
+
+    #[test]
+    fn matching_versions_are_accepted() {
+        assert_eq!(check_version(PROTOCOL_VERSION), Ok(()));
+        assert_eq!(
+            check_version(PROTOCOL_VERSION + 1),
+            Err(RejectReason::VersionMismatch {
+                server: PROTOCOL_VERSION
+            })
+        );
     }
 }
