@@ -1,7 +1,9 @@
 //! Wyrmwire game rules and world simulation, shared by the servers and the client.
 
+pub mod data;
 pub mod map;
 pub mod map_sim;
+pub mod mapgen;
 pub mod rng;
 pub mod speed;
 pub mod terrain;

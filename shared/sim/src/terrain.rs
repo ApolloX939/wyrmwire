@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use serde::Deserialize;
-use thiserror::Error;
+
+pub use crate::data::DataError;
 
 /// The built-in terrain file, embedded in every binary.
 const BUILTIN: &str = include_str!("../../data/terrain.ron");
@@ -28,21 +29,6 @@ pub struct TerrainDef {
     /// Percent, 100 = normal soil.
     pub fertility: u16,
     pub color: Rgb,
-}
-
-/// Why game data was refused.
-#[derive(Debug, Error)]
-pub enum DataError {
-    #[error("bad data file: {0}")]
-    Parse(#[from] ron::error::SpannedError),
-    #[error("no definitions")]
-    Empty,
-    #[error("too many definitions (at most {max})")]
-    TooMany { max: usize },
-    #[error("{0:?} is defined twice")]
-    DuplicateId(String),
-    #[error("{id:?}: {reason}")]
-    Invalid { id: String, reason: &'static str },
 }
 
 /// All terrain types.

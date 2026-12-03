@@ -6,8 +6,9 @@ use std::hint::black_box;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use wyrmwire_sim::map::{TileMap, TilePos};
 use wyrmwire_sim::map_sim::{Command, MapSim};
+use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
 use wyrmwire_sim::rng::SimRng;
-use wyrmwire_sim::terrain::TerrainId;
+use wyrmwire_sim::terrain::{TerrainDefs, TerrainId};
 
 /// Map sizes: RimWorld's medium map, and a large one.
 const SIZES: [u32; 2] = [250, 400];
@@ -89,11 +90,26 @@ fn tile_map(c: &mut Criterion) {
     group.finish();
 }
 
+fn mapgen(c: &mut Criterion) {
+    let generator = MapGenerator::new(&MapGenSettings::builtin(), &TerrainDefs::builtin()).unwrap();
+    let mut group = c.benchmark_group("mapgen");
+    for size in SIZES {
+        group.bench_with_input(BenchmarkId::from_parameter(size), &size, |b, &size| {
+            let mut seed = 0;
+            b.iter(|| {
+                seed += 1;
+                black_box(generator.generate(size, size, seed).unwrap())
+            });
+        });
+    }
+    group.finish();
+}
+
 fn rng(c: &mut Criterion) {
     let mut rng = SimRng::new(42);
     c.bench_function("rng/next_u64", |b| b.iter(|| black_box(rng.next_u64())));
     c.bench_function("rng/below_6", |b| b.iter(|| black_box(rng.below(6))));
 }
 
-criterion_group!(benches, tick, state_hash, tile_map, rng);
+criterion_group!(benches, tick, state_hash, tile_map, mapgen, rng);
 criterion_main!(benches);
