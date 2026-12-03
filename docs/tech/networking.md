@@ -18,6 +18,8 @@ Plan: [plans/tech/networking.md](../../plans/tech/networking.md)
 ### Logins
 
 - On login, the account service gives the client a short-lived ticket signed with the service's key. The client shows it to a world server, which checks the signature itself without contacting the account service each time.
+- The ticket is only checked when connecting to a world. Once connected, the session continues even if the ticket expires.
+- Each world server has its own key pair. On startup, it registers its address and public key with the account service, using a host token from the host's account, then sends regular heartbeats so the world directory shows whether it's up.
 
 ### Game state
 
@@ -38,6 +40,8 @@ Plan: [plans/tech/networking.md](../../plans/tech/networking.md)
 ```
 client --UDP + Noise (IK, snow)--> account service
          login -> signed ticket; world directory + server keys; codex; friends
+world server --UDP + Noise--> account service
+         register address + key on startup (host token); heartbeats
 client --UDP + Noise (IK, snow)--> world server
          ticket checked locally; commands up; snapshot + deltas down
          (viewed map + world map only)
@@ -45,9 +49,9 @@ reliability: renet channels over our UDP + Noise layer
 messages: protocol crate types; postcard, or bincode above a size threshold
 ```
 
-Every connection is UDP, encrypted with Noise. The client knows the account service's key from the start, logs in, and gets a signed ticket plus the list of worlds and their keys. It then connects to a world server, which checks the ticket on its own. When a player opens a map, the server sends a full snapshot, then a stream of small changes, and the client predicts ahead and corrects as needed. If the connection drops, the player has about a minute to get back before they count as offline.
+Every connection is UDP, encrypted with Noise. The client knows the account service's key from the start, logs in, and gets a signed ticket plus the list of worlds and their keys. World servers register themselves and their keys when they start. The client connects to a world server, which checks the ticket on its own, once, at connect time. When a player opens a map, the server sends a full snapshot, then a stream of small changes, and the client predicts ahead and corrects as needed. If the connection drops, the player has about a minute to get back before they count as offline.
 
 ## Open questions
 
-- How long is a login ticket valid, and how is it renewed?
-- How does the account service learn a world server's key and address (does the server register itself on startup)?
+- How long is a ticket valid for connecting (for example, a few minutes), and does the client fetch a fresh one for each connection?
+- Since tickets are only checked at connect time, how does a ban by the account service reach a player who's already connected (for example, the world server checks with the service periodically, or bans are only per world)?

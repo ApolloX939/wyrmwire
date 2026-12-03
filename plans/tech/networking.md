@@ -19,6 +19,8 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - Decided on a one-minute disconnect grace period.
 - Decided on client prediction with smooth correction and a connection-quality indicator.
 - Rewrote the Design section.
+- Decided tickets are only checked at connect time.
+- Decided world servers register their address and key on startup, with heartbeats.
 
 ## Next
 
@@ -31,3 +33,4 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered transport, encryption, handshake pattern, state sync, message format, and account service protocol. Wrote the summary.
 - 2026-12-02: Answered server keys, reliability library, format rule, login checks, disconnects, and lag.
+- 2026-12-02: Answered ticket checking and world server registration.
