@@ -14,6 +14,20 @@ Plan: [plans/tech/networking.md](../../plans/tech/networking.md)
 - The client gets world servers' public keys from the account service, which also tells it which worlds exist (the world directory). The account service's own key is built into the client.
 - Reliability (delivery, ordering, resending) comes from renet's core channels, carried over our own UDP and Noise layer instead of renet's built-in transport.
 - The account service speaks the same protocol (UDP with Noise) as world servers.
+- The suite is `Noise_IK_25519_ChaChaPoly_BLAKE2s`, the same primitives WireGuard uses.
+- The client's Noise static key belongs to the player's account. After the handshake, the world server knows the client's proven key and checks it against the one in the login ticket.
+- The transport is its own crate (`wyrmwire-transport`). Its core is sans-IO: it takes packets and the time in and hands packets out, so it's tested without sockets. A tokio UDP wrapper drives it, one `tick` per game tick or frame.
+- Packets: a handshake init (client to server, 101 bytes), a response (57 bytes, smaller than the init, so forged addresses can't amplify traffic), and data packets. Each data packet carries its own counter as the Noise nonce, since UDP loses and reorders packets; a 1,024-packet window refuses replays. Every packet fits in 1,280 bytes, IPv6's minimum MTU.
+- All messages go on one reliable, ordered renet channel each way, since tick updates are deltas and none may be lost.
+- Login tickets go in Hello, after the handshake, where they're protected by forward secrecy.
+
+### Connections
+
+- A client resends its handshake every 0.5 s and gives up after 5 s.
+- A server limits handshakes to 5 per second per IP address and keeps at most 1,000 half-open sessions (answered, waiting for the client's first data packet), each for at most 5 s. A resent handshake gets the same answer without new work.
+- Both sides send a keepalive after 1 s without sending, and drop a connection after 10 s without receiving.
+- A disconnect notice is sent three times; if all are lost, the other side times out.
+- A connected client may change address (NAT rebinding): the server follows its authenticated packets.
 
 ### Logins
 
@@ -49,6 +63,17 @@ Measured on generated maps with 30 colonists walking:
 
 Before motion was split from routes, a tick update re-sent every walking colonist's whole path and was 8.8 KB.
 
+Transport, measured on the development machine (release build):
+
+| Benchmark | Time |
+| --- | --- |
+| Full handshake, both sides | 1.4 ms |
+| Server's side of a handshake | 0.69 ms (about 1,400 per second per core) |
+| Seal and open a 1,200-byte packet | 9.3 µs (123 MiB/s) |
+| 1 MB of messages through client and server cores | 12 ms (83 MiB/s) |
+
+The server's side of a handshake is what a flood of handshakes from forged addresses costs it. The per-address limit doesn't stop forged addresses, so a flood could use up to about one core per 1,400 handshakes per second.
+
 ### Disconnects
 
 - A player whose connection drops still counts as online for about a minute. If they don't reconnect in that time, they count as offline: their colony's shield goes up and their maps drop to the coarse update. A fight already in progress continues until it ends ([combat](../game/combat.md)).
@@ -64,7 +89,7 @@ world server --UDP + Noise--> account service
 client --UDP + Noise (IK, snow)--> world server
          ticket checked locally; commands up; snapshot + deltas down
          (viewed map + world map only)
-reliability: renet channels over our UDP + Noise layer
+reliability: one reliable ordered renet channel each way, over our UDP + Noise layer
 messages: protocol crate types; format byte + postcard, zstd above 8 KB
 ```
 

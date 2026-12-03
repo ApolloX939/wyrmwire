@@ -30,12 +30,16 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - Measured message sizes and speed; split colonist motion from routes to shrink tick updates.
 - Set the size threshold: zstd (ruzstd) for messages over 8 KB.
 - Added recorded-bytes tests.
+- Confirmed renet 2's core has no built-in transport and works with ours (packets in and out).
+- Decided the transport details: its own crate with a sans-IO core and a tokio UDP wrapper; Noise_IK_25519_ChaChaPoly_BLAKE2s; per-account client keys; tickets in Hello after the handshake; one reliable ordered channel; rate limits and timeouts.
+- Built the transport: Noise sessions with replay checks, client and server cores, renet messages, disconnects, and the tokio UDP wrapper. Tested with unit tests, a lossy network simulation, and localhost UDP; benchmarked.
 
 ## Next
 
 - Review the decisions and summary.
-- At setup: confirm renet's core still works with a custom transport.
-- Build the transport: UDP, Noise, and renet channels.
+- Account service: register each account's public key and put it in login tickets; world servers check the session's key against the ticket.
+- Wire the transport into the world server and the client.
+- Consider cookies (like WireGuard's) if handshake floods from forged addresses become a problem.
 - Account service messages.
 - Remove colonists in tick updates once colonists can leave a map.
 
@@ -47,3 +51,4 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - 2026-12-02: Answered ticket checking and world server registration.
 - 2026-12-02: Answered ticket lifetime and how bans reach connected players.
 - 2026-12-03: Built the world messages and their encoding. Switched to postcard only, set the compression threshold at 8 KB, and recorded the measured sizes.
+- 2026-12-03: Built the transport: Noise over UDP with renet channels, tested and benchmarked.

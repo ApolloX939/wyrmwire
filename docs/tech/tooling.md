@@ -25,7 +25,7 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
   - integration tests that start a world server and the account service (with PostgreSQL in Docker) and connect test clients,
   - coarse-versus-full checks, comparing the coarse model's results against full simulation over the same period to keep them close.
 - The sim has determinism tests (`shared/sim/tests/determinism.rs`): a seeded script of commands runs for 1,000 ticks, and the state hash must match between runs, between maps run side by side, and against a recorded value. CI runs them on Windows and Linux, so they also catch platforms disagreeing. The random generator has a similar recorded-values test.
-- Benchmarks use criterion, covering the sim's tick, state hash, tile map, map generation, pathfinding, walking colonists, and random numbers, mostly on 250x250 and 400x400 maps. They run locally with `cargo make bench`, not in CI.
+- Benchmarks use criterion, covering the sim's tick, state hash, tile map, map generation, pathfinding, walking colonists, network messages, and random numbers, mostly on 250x250 and 400x400 maps, and the transport's handshakes, packet encryption, and message throughput. They run locally with `cargo make bench`, not in CI.
 - Tests that need PostgreSQL are marked `#[ignore]`, so a plain `cargo test` skips them. `cargo make test-db` runs them against the dev database (`docker compose up -d postgres` first). Each one gets its own throwaway database.
 - How much testing each topic or milestone gets is decided case by case, to fit the developer's schedule. Ask before each one.
 
@@ -48,7 +48,7 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
   - `dev-up` and `dev-down`: the Docker dev stack,
   - `deny`: the dependency audit,
   - `test-db`: all Rust tests, including the database tests,
-  - `bench`: the sim benchmarks (criterion), with reports in `target/criterion/`.
+  - `bench`: the sim and transport benchmarks (criterion), with reports in `target/criterion/`.
 - The pre-commit hook runs `cargo fmt --check` and clippy when Rust or Cargo files are staged, then the spell check.
 - The dev stack (`docker-compose.yml`) runs PostgreSQL 19 with two databases (`wyrmwire_accounts` and `wyrmwire_world`), the account service, and a world server. Its password is for local development only. The account service there reads `dev/account-service.toml`, mounted into the container.
 - The dependency audit uses cargo-deny with `deny.toml`, in CI and through `cargo make deny`. Allowed licenses are Apache-2.0, MIT, MPL-2.0, Unicode-3.0, and Zlib.

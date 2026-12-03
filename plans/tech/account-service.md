@@ -30,7 +30,8 @@ Design: [docs/tech/account-service.md](../../docs/tech/account-service.md)
 ## Next
 
 - Review the decisions and summary.
-- Network API for the account core (waits on networking).
+- Network API for the account core (the transport is built).
+- Give each account a Noise key pair, register its public key, and put it in login tickets ([networking](networking.md)).
 - Rate limits per address, and login alerts.
 
 ## Log

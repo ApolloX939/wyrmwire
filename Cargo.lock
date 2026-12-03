@@ -3152,6 +3152,7 @@ dependencies = [
 name = "wyrmwire-transport"
 version = "0.1.0"
 dependencies = [
+ "criterion",
  "renet",
  "snow",
  "thiserror",
