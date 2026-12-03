@@ -9,6 +9,7 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
 ### CI
 
 - CI runs on GitHub Actions.
+- CI runs on both Windows and Linux, the two client platforms.
 - On each push and pull request, CI runs:
   - format and lint checks: `cargo fmt --check` and `cargo clippy` with warnings treated as errors,
   - tests for the workspace,
@@ -32,16 +33,14 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
 ### Local development
 
 - A docker-compose dev stack starts PostgreSQL, the account service, and a world server locally with one command.
-- Pre-commit checks run format and lint before each commit.
+- Pre-commit checks run format and lint before each commit. They're a hook script kept in the repo (for example, `.githooks/pre-commit`), enabled with one git config command.
+- The Rust toolchain is pinned with `rust-toolchain.toml`. The Godot version is recorded in the repo and checked by tooling.
+- cargo-make is the task runner for common commands, such as building the client extension, running the server, and running tests.
 
 ## Design
 
-GitHub Actions keeps the code tidy and tested: formatting, clippy, tests, and a dependency audit on every push. Builds stay local for now. Locally, one docker-compose command brings up the whole server side, and pre-commit checks catch formatting and lint problems before they reach a commit. Hosts build the server and account service from source. Testing covers rules, determinism, the full server stack, and how closely the coarse model tracks the real one, with the depth chosen per milestone.
+GitHub Actions keeps the code tidy and tested on Windows and Linux: formatting, clippy, tests, and a dependency audit on every push. Builds stay local for now. Locally, pinned Rust and Godot versions keep builds consistent, cargo-make wraps the common commands, one docker-compose command brings up the whole server side, and a repo hook script catches formatting and lint problems before they reach a commit. Hosts build the server and account service from source. Testing covers rules, determinism, the full server stack, and how closely the coarse model tracks the real one, with the depth chosen per milestone.
 
 ## Open questions
 
-- Which OSes do CI tests run on: Windows and Linux (the two client platforms), or Linux only?
-- How are pre-commit checks installed (a git hook script in the repo, or a tool such as pre-commit or cargo-husky)?
-- Are the Rust toolchain and Godot version pinned (for example, with rust-toolchain.toml)?
-- Is there a task runner for common commands (for example, just)?
 - How will client builds be distributed (GitHub Releases, itch.io, Steam later)? Deferred.

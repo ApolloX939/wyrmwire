@@ -12,13 +12,19 @@ Design: [docs/tech/tooling.md](../../docs/tech/tooling.md)
 - Decided hosts build the server and account service from source for now.
 - Decided on a docker-compose dev stack and pre-commit checks.
 - Wrote the summary in the Design section.
+- Decided CI runs on Windows and Linux.
+- Decided pre-commit checks are a hook script in the repo.
+- Decided to pin the Rust toolchain and the Godot version.
+- Decided on cargo-make as the task runner.
+- Rewrote the Design summary.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
 - Later: decide how client builds are distributed, then revisit CI builds.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered CI service, CI checks, testing approach, server distribution, client distribution (deferred), and local tooling. Wrote the summary.
+- 2026-12-02: Answered CI OSes, pre-commit setup, version pinning, and task runner.
