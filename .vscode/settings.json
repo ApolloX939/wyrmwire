@@ -30,6 +30,7 @@
     "sqlx",
     "Swatinem",
     "terraforming",
+    "thiserror",
     "trixie",
     "tscn",
     "tspan",

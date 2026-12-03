@@ -1,5 +1,8 @@
 //! Wyrmwire account service: accounts, codexes, world directory, and friends.
 
+pub mod password;
+pub mod username;
+
 /// The line printed when the service starts.
 pub fn startup_banner() -> String {
     format!(
