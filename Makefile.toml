@@ -28,6 +28,12 @@ description = "Run the Rust tests."
 command = "cargo"
 args = ["test", "--workspace"]
 
+[tasks.test-db]
+description = "Run the database tests too. Needs PostgreSQL: docker compose up -d postgres"
+env = { DATABASE_URL = { value = "postgres://wyrmwire:wyrmwire-dev@localhost:5432/wyrmwire_accounts", condition = { env_not_set = ["DATABASE_URL"] } } }
+command = "cargo"
+args = ["test", "--workspace", "--", "--include-ignored"]
+
 [tasks.deny]
 description = "Check dependencies for security advisories and licenses."
 command = "cargo"

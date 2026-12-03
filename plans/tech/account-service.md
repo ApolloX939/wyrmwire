@@ -22,10 +22,16 @@ Design: [docs/tech/account-service.md](../../docs/tech/account-service.md)
 - Decided on rate limits, lockouts, recovery-code limits, and login alerts.
 - Rewrote the Design summary.
 - Set up the account-service crate: prints a startup banner and waits for Ctrl+C on Tokio.
+- Decided the username, password, recovery code, and lockout rules.
+- Built the account core as a library: sign-up, login, lockout, recovery with a code, and regenerating codes. Unit tests use an in-memory store and a test clock.
+- Added the PostgreSQL store with sqlx migrations, and database tests (`cargo make test-db`).
 
 ## Next
 
 - Review the decisions and summary.
+- Network API for the account core (waits on networking).
+- Run the migrations and connect to PostgreSQL when the service starts.
+- Rate limits per address, and login alerts.
 
 ## Log
 
@@ -33,3 +39,4 @@ Design: [docs/tech/account-service.md](../../docs/tech/account-service.md)
 - 2026-12-02: Answered sign-in, recovery, admin, ban appeals, storage, outages, and codex sync. Wrote the summary.
 - 2026-12-02: Answered recovery codes, help desk roles, granting admin, host tokens, and login protections.
 - 2026-12-03: Set up the account-service crate skeleton.
+- 2026-12-02: Built the account core and the PostgreSQL store.

@@ -13,6 +13,7 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
 - On each push and pull request, CI runs:
   - format and lint checks: `cargo fmt --check` and `cargo clippy` with warnings treated as errors,
   - tests for the workspace,
+  - on Linux, the database tests too, against a PostgreSQL service,
   - a dependency audit (for example, `cargo audit` or `cargo deny`) for security advisories and licenses.
 - CI doesn't build or export anything for now. That will be revisited once distribution is decided.
 
@@ -23,6 +24,7 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
   - determinism tests, checking that the simulation gives identical results for the same inputs, so client prediction matches the server,
   - integration tests that start a world server and the account service (with PostgreSQL in Docker) and connect test clients,
   - coarse-versus-full checks, comparing the coarse model's results against full simulation over the same period to keep them close.
+- Tests that need PostgreSQL are marked `#[ignore]`, so a plain `cargo test` skips them. `cargo make test-db` runs them against the dev database (`docker compose up -d postgres` first). Each one gets its own throwaway database.
 - How much testing each topic or milestone gets is decided case by case, to fit the developer's schedule. Ask before each one.
 
 ### Distribution
@@ -42,10 +44,11 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
   - `godot-smoke`: builds the extension and checks, in headless mode, that Godot loads it,
   - `run-world`, `run-account`, `run-client`,
   - `dev-up` and `dev-down`: the Docker dev stack,
-  - `deny`: the dependency audit.
+  - `deny`: the dependency audit,
+  - `test-db`: all Rust tests, including the database tests.
 - The pre-commit hook runs `cargo fmt --check` and clippy when Rust or Cargo files are staged, then the spell check.
 - The dev stack (`docker-compose.yml`) runs PostgreSQL 19 with two databases (`wyrmwire_accounts` and `wyrmwire_world`), the account service, and a world server. Its password is for local development only.
-- The dependency audit uses cargo-deny with `deny.toml`, in CI and through `cargo make deny`.
+- The dependency audit uses cargo-deny with `deny.toml`, in CI and through `cargo make deny`. Allowed licenses are Apache-2.0, MIT, MPL-2.0, and Unicode-3.0. Other licenses are allowed one crate at a time: `foldhash` (Zlib, through sqlx).
 
 ## Design
 

@@ -16,6 +16,11 @@ allow = [
     "Unicode-3.0",
 ]
 confidence-threshold = 0.9
+# Allowed for these crates only.
+exceptions = [
+    # Zlib (permissive), via sqlx -> hashbrown.
+    { crate = "foldhash", allow = ["Zlib"] },
+]
 
 [licenses.private]
 # Our own crates (publish = false) aren't checked.

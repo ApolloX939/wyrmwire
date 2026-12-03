@@ -25,6 +25,16 @@ Plan: [plans/tech/account-service.md](../../plans/tech/account-service.md)
   - a temporary lockout after several failed passwords,
   - the same limits on recovery-code attempts,
   - login alerts: on login, the player sees recent logins and failed attempts.
+- Usernames are 3 to 20 ASCII letters, digits, and punctuation, except `/` and `\`. They're unique ignoring case and shown as typed.
+- Passwords are 6 to 128 characters, with no required character types. All-digit passwords are refused.
+- Recovery codes look like `XXXX-XXXX-XXXX`, using digits and capital letters except 0, O, 1, I, and L. Players can type them in any case, with or without dashes. They're stored as Argon2 hashes.
+- Five failed passwords in a row lock login for 15 minutes. Recovery codes have their own count and lockout with the same numbers. Using a recovery code clears both lockouts.
+- Wrong passwords and unknown usernames give the same error.
+
+### Storage
+
+- Accounts are kept in PostgreSQL, in the `accounts` and `recovery_codes` tables. Migrations are in `account-service/migrations/` and run through sqlx.
+- Queries are checked at run time, not compile time. The database tests run every query.
 
 ### Logins and world servers
 

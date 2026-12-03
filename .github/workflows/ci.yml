@@ -30,6 +30,37 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+  database:
+    name: Database tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: wyrmwire
+          POSTGRES_PASSWORD: wyrmwire-ci
+          POSTGRES_DB: wyrmwire_accounts
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wyrmwire -d wyrmwire_accounts"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgres://wyrmwire:wyrmwire-ci@localhost:5432/wyrmwire_accounts
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Runs the tests marked #[ignore] too, which need PostgreSQL.
+      - name: Test with PostgreSQL
+        run: cargo test --workspace -- --include-ignored
+
   deny:
     name: Dependency audit
     runs-on: ubuntu-latest

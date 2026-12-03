@@ -1,4 +1,9 @@
-//! Account storage. [`InMemoryStore`] is for tests; PostgreSQL comes later.
+//! Account storage: [`PgStore`] for real use, [`InMemoryStore`] for unit
+//! tests.
+
+mod postgres;
+
+pub use postgres::PgStore;
 
 use std::future::Future;
 use std::sync::Mutex;
