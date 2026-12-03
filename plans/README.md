@@ -22,7 +22,7 @@ Each plan has:
 | World | [Living environment](world/environment.md) | In progress |
 | World | [Map generation](world/map-generation.md) | In progress |
 | World | [Story and lore](world/story.md) | In progress |
-| Tech | [Architecture overview](tech/architecture.md) | Not started |
+| Tech | [Architecture overview](tech/architecture.md) | In progress |
 | Tech | [Server](tech/server.md) | Not started |
 | Tech | [Client](tech/client.md) | Not started |
 | Tech | [Networking](tech/networking.md) | Not started |

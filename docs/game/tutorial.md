@@ -24,4 +24,4 @@ On first launch, players are offered a short guided colony in three chapters. St
 
 ## Open questions
 
-- Does the tutorial run entirely on the player's machine, or start a private local server behind the scenes? (Left to the [architecture](../tech/architecture.md) topic.)
+None for now. The tutorial runs on an embedded server inside the client ([architecture](../tech/architecture.md)).

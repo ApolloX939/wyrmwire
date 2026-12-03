@@ -2,16 +2,25 @@
 
 Design: [docs/tech/architecture.md](../../docs/tech/architecture.md)
 
-**Status:** Not started
+**Status:** In progress
 
 ## Done
 
-Nothing yet.
+- Decided on an authoritative server with client-side prediction.
+- Decided on a shared simulation crate.
+- Decided the tutorial runs on an embedded server.
+- Decided on a monorepo with one Cargo workspace.
+- Decided on a central account service for accounts and codexes.
+- Decided worlds run on a standalone, self-hosted server.
+- Decided full-detail simulation for online players' maps, coarse simulation with catch-up for everything else.
+- Decided world state is stored in PostgreSQL, with dockerized setups preferred.
+- Wrote the summary and diagrams in the Design section.
 
 ## Next
 
-- Answer the open questions in the design doc.
+- Answer the remaining open questions in the design doc.
 
 ## Log
 
 - 2026-12-02: Plan created.
+- 2026-12-02: Answered authority, shared code, tutorial hosting, repo layout, accounts, hosting, simulation scope, and storage. Wrote the summary.

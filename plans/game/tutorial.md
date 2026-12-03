@@ -15,14 +15,15 @@ Design: [docs/game/tutorial.md](../../docs/game/tutorial.md)
 - Decided on three chapters of about 15 to 20 minutes, basics first, then any order.
 - Decided each chapter can be replayed.
 - Rewrote the Design summary.
+- Tutorial hosting settled by the architecture topic: an embedded server.
 
 ## Next
 
 - Review the decisions and summary.
-- With the architecture topic: decide whether the tutorial runs locally or on a private local server.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered form, topics covered, story, whether it's required, and how multiplayer is taught. Wrote the summary.
 - 2026-12-02: Answered tutorial length (chapters) and replaying.
+- 2026-12-02: Architecture decided the tutorial runs on an embedded server.
