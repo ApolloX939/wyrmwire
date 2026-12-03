@@ -25,15 +25,16 @@ Plan: [plans/game/combat.md](../../plans/game/combat.md)
 - The war agreement sets a warning period before the first attack is allowed.
 - Fights happen only while both players are online ([concept](concept.md)).
 - If a player logs out during a fight, the fight continues with their colonists acting on their own. It ends after a set time limit, or sooner if the attackers leave. The colony's offline shield goes up once the fight ends.
+- The players set that time limit in their war agreement, up to a maximum the host sets for the world.
 - Either player can offer peace with terms (for example, tribute or returning prisoners). The other side accepts, or the war goes on. A player can also surrender.
+- The game carries out accepted peace terms automatically: tribute and prisoners move on their own once peace is accepted.
 - A winning attacker can loot items and resources, capture colonists, damage or destroy buildings, and wipe out the colony if every colonist falls.
 - Captured colonists can be recruited, ransomed back to their colony, released, or traded (prisoner swaps, or sold to other colonies or AI factions).
 
 ## Design
 
-Fights are small and tactical, in the RimWorld style: colonists take cover, trade shots and spells, and suffer real injuries. Swords, guns, spells, turrets, and wards all share the field, and each side's magic and machines can be turned against the other's. Casters recover faster on home ground, so defending is easier than attacking. Player-vs-player fights happen only between players who have both agreed to war, after a warning period they set, and while both are online. Logging out doesn't stop a fight already underway, but it can't drag on past a time limit. The stakes are real: an attacker can loot, take prisoners, wreck buildings, or end a colony entirely. Prisoners become bargaining chips to recruit, ransom, release, or trade. Wars end through peace terms or surrender.
+Fights are small and tactical, in the RimWorld style: colonists take cover, trade shots and spells, and suffer real injuries. Swords, guns, spells, turrets, and wards all share the field, and each side's magic and machines can be turned against the other's. Casters recover faster on home ground, so defending is easier than attacking. Player-vs-player fights happen only between players who have both agreed to war, after a warning period they set, and while both are online. Logging out doesn't stop a fight already underway, but it can't drag on past a time limit. The stakes are real: an attacker can loot, take prisoners, wreck buildings, or end a colony entirely. Prisoners become bargaining chips to recruit, ransom, release, or trade. Wars end through peace terms, which the game carries out, or surrender.
 
 ## Open questions
 
-- Who sets the time limit for a fight that continues after logout (fixed by the game, set by the host, or part of the war agreement), and how long is it?
-- How are peace terms enforced (for example, does the game move the tribute automatically)?
+- If peace terms include ongoing tribute and the paying colony can't pay, what happens?

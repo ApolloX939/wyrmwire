@@ -18,6 +18,8 @@ Design: [docs/game/combat.md](../../docs/game/combat.md)
 - Decided a fight after logout ends at a time limit or when the attackers leave.
 - Decided prisoners can be recruited, ransomed, released, or traded.
 - Rewrote the Design summary.
+- Decided the war agreement sets the fight time limit, capped by a host maximum.
+- Decided peace terms are carried out automatically.
 
 ## Next
 
@@ -28,3 +30,4 @@ Design: [docs/game/combat.md](../../docs/game/combat.md)
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered PvP opt-in, combat style, magic and machines, spell power, logging out mid-fight, and what winners can do. Wrote the summary.
 - 2026-12-02: Answered ending wars, warning period, fight end after logout, and prisoners.
+- 2026-12-02: Answered who sets the fight time limit and how peace terms are enforced.
