@@ -1,4 +1,5 @@
-//! Account rules: sign-up, login, and lockout, on top of an [`AccountStore`].
+//! Account rules: sign-up, login, recovery, and lockout, on top of an
+//! [`AccountStore`].
 
 use thiserror::Error;
 use time::{Duration, OffsetDateTime};
@@ -6,8 +7,8 @@ use time::{Duration, OffsetDateTime};
 use crate::clock::Clock;
 use crate::hash::Hasher;
 use crate::password::{PasswordError, check_password};
-use crate::recovery::{RecoveryCode, generate_codes};
-use crate::store::{AccountId, AccountStore, LockState, NewAccount, StoreError};
+use crate::recovery::{RecoveryCode, generate_codes, normalize_code};
+use crate::store::{AccountId, AccountRecord, AccountStore, LockState, NewAccount, StoreError};
 use crate::username::{Username, UsernameError};
 
 /// Failed attempts in a row that lock an account.
@@ -57,6 +58,20 @@ pub enum LoginError {
     Store(#[from] StoreError),
 }
 
+/// Why recovery failed. Wrong codes and unknown usernames give the same
+/// error.
+#[derive(Debug, Error)]
+pub enum RecoverError {
+    #[error(transparent)]
+    Password(#[from] PasswordError),
+    #[error("wrong username or recovery code")]
+    InvalidCredentials,
+    #[error("too many failed attempts; try again after {until}")]
+    Locked { until: OffsetDateTime },
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
 /// The account rules.
 pub struct Accounts<S, C> {
     store: S,
@@ -86,15 +101,12 @@ impl<S: AccountStore, C: Clock> Accounts<S, C> {
     pub async fn sign_up(&self, username: &str, password: &str) -> Result<SignUp, SignUpError> {
         let username = Username::parse(username)?;
         check_password(password)?;
-        let recovery_codes = generate_codes(&mut rand::rng());
+        let (recovery_codes, recovery_code_hashes) = self.new_codes();
         let account = NewAccount {
             username: username.as_str().to_owned(),
             username_key: username.key().to_owned(),
             password_hash: self.hasher.hash(password),
-            recovery_code_hashes: recovery_codes
-                .iter()
-                .map(|code| self.hasher.hash(code.as_str()))
-                .collect(),
+            recovery_code_hashes,
             created_at: self.clock.now(),
         };
         let account_id = self.store.create_account(account).await?;
@@ -106,17 +118,13 @@ impl<S: AccountStore, C: Clock> Accounts<S, C> {
 
     /// Checks a username and password.
     pub async fn log_in(&self, username: &str, password: &str) -> Result<AccountId, LoginError> {
-        let record = match Username::parse(username) {
-            Ok(name) => self.store.find_by_key(name.key()).await?,
-            Err(_) => None,
-        };
-        let Some(record) = record else {
+        let Some(record) = self.find(username).await? else {
             self.hasher.verify(password, &self.dummy_hash);
             return Err(LoginError::InvalidCredentials);
         };
 
         let now = self.clock.now();
-        if let Some(until) = record.login.locked_until.filter(|until| now < *until) {
+        if let Some(until) = active_lock(record.login, now) {
             return Err(LoginError::Locked { until });
         }
 
@@ -133,6 +141,79 @@ impl<S: AccountStore, C: Clock> Accounts<S, C> {
         self.store.set_login_lock(record.id, lock).await?;
         Err(LoginError::InvalidCredentials)
     }
+
+    /// Sets a new password using a recovery code, which is then used up.
+    /// Also clears any lockouts.
+    pub async fn recover(
+        &self,
+        username: &str,
+        code: &str,
+        new_password: &str,
+    ) -> Result<AccountId, RecoverError> {
+        check_password(new_password)?;
+        let Some(record) = self.find(username).await? else {
+            self.hasher.verify(code, &self.dummy_hash);
+            return Err(RecoverError::InvalidCredentials);
+        };
+
+        let now = self.clock.now();
+        if let Some(until) = active_lock(record.recovery, now) {
+            return Err(RecoverError::Locked { until });
+        }
+
+        if let Some(code) = normalize_code(code) {
+            let codes = self.store.unused_recovery_codes(record.id).await?;
+            let matched = codes
+                .into_iter()
+                .find(|stored| self.hasher.verify(&code, &stored.hash));
+            if let Some(stored) = matched {
+                let password_hash = self.hasher.hash(new_password);
+                // False only if another request used the same code first.
+                if self
+                    .store
+                    .complete_recovery(record.id, stored.id, password_hash)
+                    .await?
+                {
+                    return Ok(record.id);
+                }
+            }
+        }
+
+        let lock = record_failure(record.recovery, now);
+        self.store.set_recovery_lock(record.id, lock).await?;
+        Err(RecoverError::InvalidCredentials)
+    }
+
+    /// Gives the account a new set of recovery codes, cancelling the old
+    /// ones.
+    pub async fn regenerate_codes(&self, id: AccountId) -> Result<Vec<RecoveryCode>, StoreError> {
+        let (codes, hashes) = self.new_codes();
+        self.store.replace_recovery_codes(id, hashes).await?;
+        Ok(codes)
+    }
+
+    /// Looks up an account by username. Invalid usernames find nothing.
+    async fn find(&self, username: &str) -> Result<Option<AccountRecord>, StoreError> {
+        match Username::parse(username) {
+            Ok(name) => self.store.find_by_key(name.key()).await,
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// A new set of recovery codes and their hashes.
+    fn new_codes(&self) -> (Vec<RecoveryCode>, Vec<String>) {
+        let codes = generate_codes(&mut rand::rng());
+        let hashes = codes
+            .iter()
+            .map(|code| self.hasher.hash(code.as_str()))
+            .collect();
+        (codes, hashes)
+    }
+}
+
+/// When the lockout ends, if it hasn't yet.
+fn active_lock(lock: LockState, now: OffsetDateTime) -> Option<OffsetDateTime> {
+    lock.locked_until.filter(|until| now < *until)
 }
 
 /// Counts one more failure, locking the account when it reaches the limit.
@@ -157,7 +238,7 @@ mod tests {
     use crate::clock::ManualClock;
     use crate::hash::Hasher;
     use crate::password::PasswordError;
-    use crate::store::InMemoryStore;
+    use crate::store::{AccountId, InMemoryStore};
     use crate::username::UsernameError;
     use time::macros::datetime;
 
@@ -175,6 +256,8 @@ mod tests {
         fn assert_send<T: Send>(_: T) {}
         assert_send(accounts.sign_up("", ""));
         assert_send(accounts.log_in("", ""));
+        assert_send(accounts.recover("", "", ""));
+        assert_send(accounts.regenerate_codes(AccountId(1)));
     }
 
     #[tokio::test]
@@ -283,5 +366,149 @@ mod tests {
         let _ = accounts.log_in("Apollo", "wrong secret").await;
         accounts.clock().advance(time::Duration::minutes(5));
         assert!(accounts.log_in("Apollo", "dragon fire").await.is_ok());
+    }
+
+    async fn signed_up(accounts: &Accounts<InMemoryStore, ManualClock>) -> SignUp {
+        accounts.sign_up("Apollo", "dragon fire").await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_recovery_code_sets_a_new_password() {
+        let accounts = accounts();
+        let signed_up = signed_up(&accounts).await;
+        let code = signed_up.recovery_codes[0].as_str().to_lowercase();
+        let id = accounts
+            .recover("apollo", &code, "new dragon fire")
+            .await
+            .unwrap();
+        assert_eq!(id, signed_up.account_id);
+        assert!(matches!(
+            accounts.log_in("Apollo", "dragon fire").await,
+            Err(LoginError::InvalidCredentials)
+        ));
+        assert!(accounts.log_in("Apollo", "new dragon fire").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn each_recovery_code_works_once() {
+        let accounts = accounts();
+        let signed_up = signed_up(&accounts).await;
+        let code = signed_up.recovery_codes[3].as_str();
+        accounts
+            .recover("Apollo", code, "new secret")
+            .await
+            .unwrap();
+        assert!(matches!(
+            accounts.recover("Apollo", code, "newer secret").await,
+            Err(RecoverError::InvalidCredentials)
+        ));
+        let other = signed_up.recovery_codes[4].as_str();
+        assert!(
+            accounts
+                .recover("Apollo", other, "newer secret")
+                .await
+                .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn recovery_checks_the_new_password_before_using_the_code() {
+        let accounts = accounts();
+        let signed_up = signed_up(&accounts).await;
+        let code = signed_up.recovery_codes[0].as_str();
+        assert!(matches!(
+            accounts.recover("Apollo", code, "123456").await,
+            Err(RecoverError::Password(PasswordError::AllDigits))
+        ));
+        assert!(accounts.recover("Apollo", code, "new secret").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn bad_codes_and_unknown_users_look_the_same() {
+        let accounts = accounts();
+        signed_up(&accounts).await;
+        for (user, code) in [
+            ("Apollo", "BEAR-WAVE-DUNE"),
+            ("Apollo", "not a code"),
+            ("Nobody", "BEAR-WAVE-DUNE"),
+            ("not/valid", "BEAR-WAVE-DUNE"),
+        ] {
+            assert!(
+                matches!(
+                    accounts.recover(user, code, "new secret").await,
+                    Err(RecoverError::InvalidCredentials)
+                ),
+                "{user} {code}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn recovery_clears_a_login_lockout() {
+        let accounts = accounts();
+        let signed_up = signed_up(&accounts).await;
+        for _ in 0..5 {
+            let _ = accounts.log_in("Apollo", "wrong secret").await;
+        }
+        let code = signed_up.recovery_codes[0].as_str();
+        accounts
+            .recover("Apollo", code, "new secret")
+            .await
+            .unwrap();
+        assert!(accounts.log_in("Apollo", "new secret").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn five_bad_codes_lock_recovery_but_not_login() {
+        let accounts = accounts();
+        let signed_up = signed_up(&accounts).await;
+        for _ in 0..5 {
+            let _ = accounts
+                .recover("Apollo", "BEAR-WAVE-DUNE", "new secret")
+                .await;
+        }
+        let code = signed_up.recovery_codes[0].as_str();
+        assert!(matches!(
+            accounts.recover("Apollo", code, "new secret").await,
+            Err(RecoverError::Locked { until: u }) if u == datetime!(2026-12-03 12:15 UTC)
+        ));
+        assert!(accounts.log_in("Apollo", "dragon fire").await.is_ok());
+
+        accounts.clock().advance(time::Duration::minutes(15));
+        assert!(accounts.recover("Apollo", code, "new secret").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn login_failures_do_not_lock_recovery() {
+        let accounts = accounts();
+        let signed_up = signed_up(&accounts).await;
+        for _ in 0..5 {
+            let _ = accounts.log_in("Apollo", "wrong secret").await;
+        }
+        for _ in 0..4 {
+            let _ = accounts
+                .recover("Apollo", "BEAR-WAVE-DUNE", "new secret")
+                .await;
+        }
+        let code = signed_up.recovery_codes[0].as_str();
+        assert!(accounts.recover("Apollo", code, "new secret").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn regenerating_codes_cancels_the_old_ones() {
+        let accounts = accounts();
+        let signed_up = signed_up(&accounts).await;
+        let new_codes = accounts
+            .regenerate_codes(signed_up.account_id)
+            .await
+            .unwrap();
+        assert_eq!(new_codes.len(), 10);
+        let old = signed_up.recovery_codes[0].as_str();
+        assert!(matches!(
+            accounts.recover("Apollo", old, "new secret").await,
+            Err(RecoverError::InvalidCredentials)
+        ));
+        let new = new_codes[0].as_str();
+        assert!(accounts.recover("Apollo", new, "new secret").await.is_ok());
     }
 }
