@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "shared/sim",
     "shared/protocol",
+    "shared/transport",
     "world-server",
     "account-service",
     "client/extension",

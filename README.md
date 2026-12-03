@@ -11,6 +11,7 @@ Old magic. New machines. A living world.
 | `client/godot/` | Godot project |
 | `shared/sim/` | Game rules and simulation (`wyrmwire-sim`) |
 | `shared/protocol/` | Network messages (`wyrmwire-protocol`) |
+| `shared/transport/` | Network transport: UDP encrypted with Noise, renet channels (`wyrmwire-transport`) |
 | `docs/`, `plans/` | Design docs and per-topic progress |
 
 ## Development

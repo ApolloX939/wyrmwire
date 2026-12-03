@@ -61,6 +61,7 @@ client/
 shared/
   sim/                wyrmwire-sim       game rules, world, data types
   protocol/           wyrmwire-protocol  network messages
+  transport/          wyrmwire-transport UDP + Noise + renet
 dev/                  dev stack files (PostgreSQL init)
 docs/  plans/  assets/
 ```
