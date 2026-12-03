@@ -35,6 +35,65 @@ pub struct Path {
     pub cost: u64,
 }
 
+/// No tile: marks the start of a route in `came_from`.
+const NONE: u32 = u32::MAX;
+
+/// A search in progress. Every route it reports (best guesses and the
+/// final path) follows the same tree of explored tiles from the start, so
+/// a colonist walking a guess can always walk back to where a newer route
+/// branches off.
+#[derive(Debug, Clone)]
+pub struct Search {
+    start: TilePos,
+    target: TilePos,
+    width: u32,
+    height: u32,
+    /// Cheapest known cost from the start, in hundredths.
+    cost: Vec<u64>,
+    came_from: Vec<u32>,
+    /// Explored: the cost is final.
+    done: Vec<bool>,
+    /// Ordered by estimated total, then distance left, then position, so
+    /// ties always resolve the same way.
+    open: BinaryHeap<Reverse<(u64, u64, u32)>>,
+    /// The explored tile nearest the target: (estimate left, cost, index).
+    best: (u64, u64, u32),
+}
+
+impl Search {
+    pub fn start(&self) -> TilePos {
+        self.start
+    }
+
+    pub fn target(&self) -> TilePos {
+        self.target
+    }
+
+    /// The route to the explored tile nearest the target so far.
+    pub fn best_guess(&self) -> Path {
+        self.path_to(self.best.2, false)
+    }
+
+    fn pos_of(&self, i: u32) -> TilePos {
+        TilePos::new((i % self.width) as i32, (i / self.width) as i32)
+    }
+
+    fn path_to(&self, end: u32, reaches_target: bool) -> Path {
+        let mut tiles = Vec::new();
+        let mut i = end;
+        while self.came_from[i as usize] != NONE {
+            tiles.push(self.pos_of(i));
+            i = self.came_from[i as usize];
+        }
+        tiles.reverse();
+        Path {
+            tiles,
+            reaches_target,
+            cost: self.cost[end as usize] / 100,
+        }
+    }
+}
+
 /// Finds paths using terrain path costs.
 #[derive(Debug, Clone)]
 pub struct Pathfinder {
@@ -104,99 +163,94 @@ impl Pathfinder {
     /// nearest the target. `None` if the start is off the map or
     /// impassable.
     pub fn find(&self, map: &TileMap, start: TilePos, target: TilePos) -> Option<Path> {
+        let mut search = self.start_search(map, start, target)?;
+        let mut unlimited = u32::MAX;
+        Some(
+            self.advance(&mut search, map, &mut unlimited)
+                .expect("an unlimited budget finishes"),
+        )
+    }
+
+    /// Starts a search that can run a little at a time with
+    /// [`Pathfinder::advance`]. `None` if the start is off the map or
+    /// impassable.
+    pub fn start_search(&self, map: &TileMap, start: TilePos, target: TilePos) -> Option<Search> {
         if !self.passable(map, start) {
             return None;
         }
-        let width = map.width() as usize;
-        let count = width * map.height() as usize;
-        let index = |p: TilePos| p.y as usize * width + p.x as usize;
-        let pos_of = |i: usize| TilePos::new((i % width) as i32, (i / width) as i32);
+        let width = map.width();
+        let count = width as usize * map.height() as usize;
+        let start_i = start.y as u32 * width + start.x as u32;
+        let left = self.estimate(start, target);
+        let mut search = Search {
+            start,
+            target,
+            width,
+            height: map.height(),
+            cost: vec![u64::MAX; count],
+            came_from: vec![NONE; count],
+            done: vec![false; count],
+            open: BinaryHeap::new(),
+            best: (left, 0, start_i),
+        };
+        search.cost[start_i as usize] = 0;
+        search.open.push(Reverse((left, left, start_i)));
+        Some(search)
+    }
 
-        // Each tile's path cost (0 = impassable), copied out of the chunks
-        // once so the search below only does array lookups.
-        let height = map.height() as i32;
-        let mut grid = vec![0u32; count];
-        for y in 0..height {
-            for x in 0..width as i32 {
-                let pos = TilePos::new(x, y);
-                grid[index(pos)] = self.tile_cost(map, pos).unwrap_or(0);
-            }
-        }
-        let open_at = |x: i32, y: i32| grid[y as usize * width + x as usize] != 0;
-
-        let mut cost = vec![u64::MAX; count];
-        let mut came_from = vec![usize::MAX; count];
-        let mut done = vec![false; count];
-        // Ordered by estimated total, then distance left, then position,
-        // so ties always resolve the same way.
-        let mut open = BinaryHeap::new();
-
-        let start_i = index(start);
-        cost[start_i] = 0;
-        let start_left = self.estimate(start, target);
-        open.push(Reverse((start_left, start_left, start_i)));
-        let mut best = (start_left, 0, start_i);
-
-        while let Some(Reverse((_, left, i))) = open.pop() {
-            if done[i] {
+    /// Runs a search, exploring at most `budget` tiles and taking them off
+    /// the budget. Returns the path once the search is done. It reads the
+    /// map as it is now, so terrain changes between calls are seen.
+    pub fn advance(&self, search: &mut Search, map: &TileMap, budget: &mut u32) -> Option<Path> {
+        let width = search.width as i32;
+        let height = search.height as i32;
+        let index = |p: TilePos| (p.y * width + p.x) as u32;
+        let open_at = |x: i32, y: i32| self.passable(map, TilePos::new(x, y));
+        while *budget > 0 {
+            let Some(Reverse((_, left, i))) = search.open.pop() else {
+                // Explored everything reachable: settle for the nearest.
+                return Some(search.path_to(search.best.2, false));
+            };
+            if search.done[i as usize] {
                 continue;
             }
-            done[i] = true;
-            let here = pos_of(i);
-            if here == target {
-                return Some(self.path(&came_from, &cost, i, true, pos_of));
+            *budget -= 1;
+            search.done[i as usize] = true;
+            let here = search.pos_of(i);
+            if here == search.target {
+                return Some(search.path_to(i, true));
             }
-            if (left, cost[i], i) < best {
-                best = (left, cost[i], i);
+            let here_cost = search.cost[i as usize];
+            if (left, here_cost, i) < search.best {
+                search.best = (left, here_cost, i);
             }
             for (dx, dy) in DIRECTIONS {
                 let next = TilePos::new(here.x + dx, here.y + dy);
-                if next.x < 0 || next.y < 0 || next.x >= width as i32 || next.y >= height {
+                if next.x < 0 || next.y < 0 || next.x >= width || next.y >= height {
                     continue;
                 }
-                let next_i = index(next);
-                let tile = grid[next_i];
-                if tile == 0 {
+                let Some(tile) = self.tile_cost(map, next) else {
                     continue;
-                }
+                };
                 let diagonal = dx != 0 && dy != 0;
                 // No squeezing diagonally past an impassable corner.
                 if diagonal && !(open_at(here.x + dx, here.y) && open_at(here.x, here.y + dy)) {
                     continue;
                 }
                 let step = tile * if diagonal { DIAGONAL } else { STRAIGHT };
-                let next_cost = cost[i] + u64::from(step);
-                if next_cost < cost[next_i] {
-                    cost[next_i] = next_cost;
-                    came_from[next_i] = i;
-                    let next_left = self.estimate(next, target);
-                    open.push(Reverse((next_cost + next_left, next_left, next_i)));
+                let next_i = index(next);
+                let next_cost = here_cost + u64::from(step);
+                if next_cost < search.cost[next_i as usize] {
+                    search.cost[next_i as usize] = next_cost;
+                    search.came_from[next_i as usize] = i;
+                    let next_left = self.estimate(next, search.target);
+                    search
+                        .open
+                        .push(Reverse((next_cost + next_left, next_left, next_i)));
                 }
             }
         }
-        Some(self.path(&came_from, &cost, best.2, false, pos_of))
-    }
-
-    fn path(
-        &self,
-        came_from: &[usize],
-        cost: &[u64],
-        end: usize,
-        reaches_target: bool,
-        pos_of: impl Fn(usize) -> TilePos,
-    ) -> Path {
-        let mut tiles = Vec::new();
-        let mut i = end;
-        while came_from[i] != usize::MAX {
-            tiles.push(pos_of(i));
-            i = came_from[i];
-        }
-        tiles.reverse();
-        Path {
-            tiles,
-            reaches_target,
-            cost: cost[end] / 100,
-        }
+        None
     }
 
     /// The passable tile nearest to `pos`, or `None` if nothing on the map
@@ -392,6 +446,80 @@ mod tests {
             .unwrap();
         assert!(path.reaches_target);
         assert_eq!(path.cost, 799 * 65_535);
+    }
+
+    const MAZE: [&str; 7] = [
+        "..........",
+        ".~~~~~~~~.",
+        ".~......~.",
+        ".~.~~~~.~.",
+        ".~.~..~.~.",
+        "...~..~...",
+        "~~~~..~~~~",
+    ];
+
+    #[test]
+    fn searches_can_pause_and_resume() {
+        let w = world(&MAZE);
+        let finder = Pathfinder::new(&w.defs);
+        let (start, target) = (TilePos::new(0, 0), TilePos::new(4, 4));
+        let mut search = finder.start_search(&w.map, start, target).unwrap();
+        let mut calls = 0;
+        let path = loop {
+            calls += 1;
+            let mut budget = 3;
+            if let Some(path) = finder.advance(&mut search, &w.map, &mut budget) {
+                break path;
+            }
+            assert_eq!(budget, 0, "a paused search uses its whole budget");
+        };
+        assert!(calls > 3, "only {calls} calls");
+        assert_eq!(Some(path), finder.find(&w.map, start, target));
+    }
+
+    #[test]
+    fn a_short_search_finishes_within_budget_and_returns_the_rest() {
+        let w = world(&["....."]);
+        let finder = Pathfinder::new(&w.defs);
+        let mut search = finder
+            .start_search(&w.map, TilePos::new(0, 0), TilePos::new(4, 0))
+            .unwrap();
+        let mut budget = 100;
+        let path = finder.advance(&mut search, &w.map, &mut budget).unwrap();
+        assert_eq!(path.tiles.len(), 4);
+        assert!(budget > 90, "used {}", 100 - budget);
+    }
+
+    #[test]
+    fn a_zero_budget_does_nothing() {
+        let w = world(&["....."]);
+        let finder = Pathfinder::new(&w.defs);
+        let mut search = finder
+            .start_search(&w.map, TilePos::new(0, 0), TilePos::new(4, 0))
+            .unwrap();
+        assert_eq!(finder.advance(&mut search, &w.map, &mut 0), None);
+        assert!(search.best_guess().tiles.is_empty());
+    }
+
+    #[test]
+    fn the_best_guess_is_a_walkable_route_from_the_start() {
+        let w = world(&MAZE);
+        let finder = Pathfinder::new(&w.defs);
+        let start = TilePos::new(0, 0);
+        let mut search = finder
+            .start_search(&w.map, start, TilePos::new(4, 4))
+            .unwrap();
+        for _ in 0..6 {
+            finder.advance(&mut search, &w.map, &mut 4);
+            let guess = search.best_guess();
+            assert!(!guess.reaches_target);
+            let mut here = start;
+            for &next in &guess.tiles {
+                assert!(here.x.abs_diff(next.x) <= 1 && here.y.abs_diff(next.y) <= 1);
+                assert!(finder.can_step(&w.map, here, next), "{here:?} -> {next:?}");
+                here = next;
+            }
+        }
     }
 
     #[test]
