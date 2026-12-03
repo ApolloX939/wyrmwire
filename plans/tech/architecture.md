@@ -19,13 +19,17 @@ Design: [docs/tech/architecture.md](../../docs/tech/architecture.md)
 - Decided visitors can enter an offline colony's map, which switches it to full detail.
 - Decided the tutorial keeps state in memory only.
 - Decided the account service also provides a world directory, version checks, and a friends list.
+- Decided a visited map drops back to coarse once activity settles after the last visitor leaves.
+- Deferred the coarse update rate to prototyping (as a server setting).
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
+- During prototyping: tune the coarse update rate.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered authority, shared code, tutorial hosting, repo layout, accounts, hosting, simulation scope, and storage. Wrote the summary.
 - 2026-12-02: Answered coarse update, catch-up, visiting offline colonies, tutorial storage, and account service features.
+- 2026-12-02: Answered when a visited map drops back to coarse; deferred the coarse update rate.

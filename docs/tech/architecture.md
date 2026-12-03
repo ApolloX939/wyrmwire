@@ -23,6 +23,8 @@ Plan: [plans/tech/architecture.md](../../plans/tech/architecture.md)
   - The coarse update is an aggregate model with no individual pathfinding. Every batch of time, it computes totals from priorities, colonists' skills, and stock: work done, resources produced and used, needs, mood and health trends, and regrowth. Events are resolved with simplified rules (for example, defense strength against event strength). Results and events are logged.
   - On catch-up, the coarse results are applied to the detailed map (items placed in stockpiles, buildings progressed, injuries applied), then full detail resumes. The returning player's summary report ([gameplay loop](../game/gameplay-loop.md)) comes from the coarse log.
   - Other players can visit an offline colony's map, for example to trade at its trade post. The map catches up and switches to full detail while they're there. The colony stays shielded from them ([concept](../game/concept.md)).
+  - After the last visitor leaves, the map stays at full detail until any fight or event in progress is over, then drops back to the coarse update.
+  - How often the coarse update runs will be a server setting, tuned during prototyping.
 - World state is stored in a PostgreSQL database. Dockerized setups are supported and preferred.
 
 ## Design
@@ -66,6 +68,4 @@ The crate names and the `accounts/` crate above are a starting layout, not a dec
 
 ## Open questions
 
-- How often does the coarse update run (the size of a "batch of time")? Decide during prototyping.
-- When a visitor leaves an offline colony's map, does it drop back to the coarse update right away?
-- Which Godot version and Rust binding? (Moved to [client](client.md).)
+None for now. The coarse update rate is deferred to prototyping, and the Godot version and Rust binding are in [client](client.md).
