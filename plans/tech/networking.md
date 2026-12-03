@@ -12,12 +12,22 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - Decided on postcard, with bincode for messages that exceed postcard's size.
 - Decided the account service uses the same protocol.
 - Wrote the summary and diagram in the Design section.
+- Decided server keys come from the account service.
+- Decided on renet's core channels for reliability.
+- Decided on a size threshold for postcard versus bincode.
+- Decided on signed login tickets.
+- Decided on a one-minute disconnect grace period.
+- Decided on client prediction with smooth correction and a connection-quality indicator.
+- Rewrote the Design section.
 
 ## Next
 
 - Answer the remaining open questions in the design doc.
+- At setup: confirm renet's core still works with a custom transport.
+- During prototyping: set the postcard/bincode size threshold.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered transport, encryption, handshake pattern, state sync, message format, and account service protocol. Wrote the summary.
+- 2026-12-02: Answered server keys, reliability library, format rule, login checks, disconnects, and lag.
