@@ -2,10 +2,12 @@
 
 use std::time::Duration;
 
-use crate::DisconnectReason;
+use renet::{Bytes, RenetClient};
+
 use crate::config::Config;
 use crate::noise::{ClientHandshake, Keypair, PublicKey, Session};
-use crate::packet::{self, KEEPALIVE, Packet};
+use crate::packet::{self, DISCONNECT, KEEPALIVE, Packet, RENET};
+use crate::{CHANNEL, DISCONNECT_COPIES, DisconnectReason, renet_config};
 
 /// The client's index for its session. A client has only one.
 const INDEX: u32 = 0;
@@ -44,6 +46,8 @@ pub struct Client {
     config: Config,
     state: ClientState,
     phase: Phase,
+    renet: RenetClient,
+    last_update: Duration,
     outbox: Vec<Vec<u8>>,
 }
 
@@ -56,6 +60,8 @@ impl Client {
             config,
             state: ClientState::Connecting,
             phase: Phase::Disconnected,
+            renet: RenetClient::new(renet_config()),
+            last_update: now,
             outbox: Vec::new(),
         };
         client.start_handshake(now, now);
@@ -112,6 +118,7 @@ impl Client {
                         self.outbox.push(link.seal(&[KEEPALIVE], now));
                         self.phase = Phase::Connected(Box::new(link));
                         self.state = ClientState::Connected;
+                        self.renet.set_connected();
                     }
                     // Not a real response: someone else's, or forged.
                     // Start over, keeping the original start time.
@@ -127,8 +134,14 @@ impl Client {
                 },
             ) => {
                 let header = packet::data_header(INDEX);
-                if link.session.open(&header, counter, sealed).is_ok() {
-                    link.last_received = now;
+                let Ok(payload) = link.session.open(&header, counter, sealed) else {
+                    return;
+                };
+                link.last_received = now;
+                match payload.split_first() {
+                    Some((&RENET, body)) => self.renet.process_packet(body),
+                    Some((&DISCONNECT, _)) => self.disconnect_with(DisconnectReason::ClosedByPeer),
+                    _ => {}
                 }
             }
             _ => {}
@@ -138,6 +151,8 @@ impl Client {
     /// Runs timers: handshake resends and timeout, keepalives, idle
     /// timeout.
     pub fn update(&mut self, now: Duration) {
+        self.renet.update(now.saturating_sub(self.last_update));
+        self.last_update = now;
         let config = &self.config;
         match &mut self.phase {
             Phase::Connecting {
@@ -156,13 +171,47 @@ impl Client {
             Phase::Connected(link) => {
                 if now.saturating_sub(link.last_received) >= config.idle_timeout {
                     self.disconnect_with(DisconnectReason::TimedOut);
-                } else if now.saturating_sub(link.last_sent) >= config.keepalive {
+                    return;
+                }
+                if let Some(reason) = self.renet.disconnect_reason() {
+                    self.disconnect_with(DisconnectReason::Channel(format!("{reason:?}")));
+                    return;
+                }
+                for body in self.renet.get_packets_to_send() {
+                    let packet = link.seal(&[&[RENET], &body[..]].concat(), now);
+                    self.outbox.push(packet);
+                }
+                if now.saturating_sub(link.last_sent) >= config.keepalive {
                     let packet = link.seal(&[KEEPALIVE], now);
                     self.outbox.push(packet);
                 }
             }
             Phase::Disconnected => {}
         }
+    }
+
+    /// Queues a message for the server. Messages sent while connecting go
+    /// out once connected; ones sent after disconnecting are dropped.
+    pub fn send(&mut self, message: impl Into<Bytes>) {
+        if !matches!(self.state, ClientState::Disconnected(_)) {
+            self.renet.send_message(CHANNEL, message);
+        }
+    }
+
+    /// The next message from the server, in the order they were sent.
+    pub fn receive_message(&mut self) -> Option<Bytes> {
+        self.renet.receive_message(CHANNEL)
+    }
+
+    /// Closes the connection, telling the server.
+    pub fn disconnect(&mut self) {
+        if let Phase::Connected(link) = &mut self.phase {
+            for _ in 0..DISCONNECT_COPIES {
+                let packet = link.seal(&[DISCONNECT], self.last_update);
+                self.outbox.push(packet);
+            }
+        }
+        self.disconnect_with(DisconnectReason::Closed);
     }
 
     fn disconnect_with(&mut self, reason: DisconnectReason) {

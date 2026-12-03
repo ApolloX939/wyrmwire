@@ -20,8 +20,15 @@ const INIT_PACKET_LEN: usize = 1 + 4 + INIT_LEN;
 const RESPONSE_PACKET_LEN: usize = 1 + 4 + 4 + RESPONSE_LEN;
 const DATA_HEADER_LEN: usize = 1 + 4 + 8;
 
-/// What a data packet's payload holds, in its first byte.
+/// The largest packet we send: IPv6's minimum MTU, so packets are never
+/// split by the network.
+pub const MAX_PACKET: usize = 1_280;
+
+/// What a data packet's payload holds, in its first byte: nothing (it only
+/// shows the connection is alive), a renet packet, or a disconnect notice.
 pub(crate) const KEEPALIVE: u8 = 0;
+pub(crate) const RENET: u8 = 1;
+pub(crate) const DISCONNECT: u8 = 2;
 
 /// A packet, parsed but not yet decrypted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

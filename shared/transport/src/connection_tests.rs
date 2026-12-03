@@ -7,7 +7,8 @@ use crate::DisconnectReason;
 use crate::client::{Client, ClientState};
 use crate::config::Config;
 use crate::noise::Keypair;
-use crate::server::{Server, ServerEvent};
+use crate::packet::MAX_PACKET;
+use crate::server::{ClientId, Server, ServerEvent};
 
 fn addr(n: u8) -> SocketAddr {
     SocketAddr::from(([10, 0, 0, n], 4000))
@@ -265,4 +266,151 @@ fn a_connected_client_may_change_address() {
     let down = net.server.take_packets();
     assert!(!down.is_empty());
     assert!(down.iter().all(|(to, _)| *to == addr(7)));
+}
+
+impl Net {
+    /// A connected pair at time zero, with the client's id on the server.
+    fn connected() -> (Self, ClientId) {
+        let mut net = Self::new();
+        net.deliver(ms(0));
+        let ServerEvent::Connected { client, .. } = net.events()[0] else {
+            panic!()
+        };
+        (net, client)
+    }
+
+    fn server_inbox(&mut self, client: ClientId) -> Vec<Vec<u8>> {
+        std::iter::from_fn(|| self.server.receive_message(client))
+            .map(|m| m.to_vec())
+            .collect()
+    }
+
+    fn client_inbox(&mut self) -> Vec<Vec<u8>> {
+        std::iter::from_fn(|| self.client.receive_message())
+            .map(|m| m.to_vec())
+            .collect()
+    }
+}
+
+#[test]
+fn messages_go_both_ways() {
+    let (mut net, client) = Net::connected();
+    net.client.send(b"hello server".to_vec());
+    net.server.send(client, b"hello client".to_vec());
+    net.run(ms(50), ms(100), ms(50));
+    assert_eq!(net.server_inbox(client), [b"hello server".to_vec()]);
+    assert_eq!(net.client_inbox(), [b"hello client".to_vec()]);
+}
+
+#[test]
+fn many_messages_arrive_in_order() {
+    let (mut net, client) = Net::connected();
+    let messages: Vec<Vec<u8>> = (0..200u32).map(|i| i.to_le_bytes().to_vec()).collect();
+    for message in &messages {
+        net.client.send(message.clone());
+        net.server.send(client, message.clone());
+    }
+    net.run(ms(50), ms(500), ms(50));
+    assert_eq!(net.server_inbox(client), messages);
+    assert_eq!(net.client_inbox(), messages);
+}
+
+#[test]
+fn big_messages_arrive_whole() {
+    let (mut net, client) = Net::connected();
+    let big: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+    net.server.send(client, big.clone());
+    net.run(ms(50), ms(1_000), ms(50));
+    assert_eq!(net.client_inbox(), [big]);
+}
+
+#[test]
+fn every_packet_fits_in_the_smallest_ipv6_mtu() {
+    let (mut net, client) = Net::connected();
+    net.server.send(client, vec![7; 100_000]);
+    let mut now = ms(50);
+    for _ in 0..20 {
+        net.client.update(now);
+        net.server.update(now);
+        let up = net.client.take_packets();
+        let down = net.server.take_packets();
+        for packet in &up {
+            assert!(packet.len() <= MAX_PACKET, "{}", packet.len());
+            net.server.receive_packet(addr(1), packet, now);
+        }
+        for (_, packet) in &down {
+            assert!(packet.len() <= MAX_PACKET, "{}", packet.len());
+            net.client.receive_packet(packet, now);
+        }
+        now += ms(50);
+    }
+    assert_eq!(MAX_PACKET, 1_280);
+}
+
+#[test]
+fn messages_sent_while_connecting_are_delivered() {
+    let mut net = Net::new();
+    net.client.send(b"early".to_vec());
+    net.run(ms(0), ms(200), ms(50));
+    let ServerEvent::Connected { client, .. } = net.events()[0] else {
+        panic!()
+    };
+    assert_eq!(net.server_inbox(client), [b"early".to_vec()]);
+}
+
+#[test]
+fn a_client_can_disconnect() {
+    let (mut net, client) = Net::connected();
+    net.client.disconnect();
+    assert_eq!(
+        *net.client.state(),
+        ClientState::Disconnected(DisconnectReason::Closed)
+    );
+    net.deliver(ms(10));
+    assert_eq!(
+        net.events(),
+        [ServerEvent::Disconnected {
+            client,
+            reason: DisconnectReason::ClosedByPeer
+        }]
+    );
+    assert_eq!(net.server.connected(), 0);
+}
+
+#[test]
+fn a_server_can_disconnect_a_client() {
+    let (mut net, client) = Net::connected();
+    net.server.disconnect(client);
+    assert_eq!(
+        net.events(),
+        [ServerEvent::Disconnected {
+            client,
+            reason: DisconnectReason::Closed
+        }]
+    );
+    net.deliver(ms(10));
+    assert_eq!(
+        *net.client.state(),
+        ClientState::Disconnected(DisconnectReason::ClosedByPeer)
+    );
+    assert_eq!(net.server.connected(), 0);
+}
+
+#[test]
+fn a_disconnected_client_sends_nothing_more() {
+    let (mut net, _) = Net::connected();
+    net.client.disconnect();
+    net.client.take_packets();
+    net.client.send(b"late".to_vec());
+    net.client.update(ms(5_000));
+    assert!(net.client.take_packets().is_empty());
+}
+
+#[test]
+fn unknown_clients_have_no_messages() {
+    let (mut net, _) = Net::connected();
+    assert!(net.server.receive_message(ClientId(999)).is_none());
+    net.server.send(ClientId(999), b"nobody".to_vec());
+    net.server.disconnect(ClientId(999));
+    assert!(net.events().is_empty());
 }

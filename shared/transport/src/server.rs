@@ -4,10 +4,12 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
-use crate::DisconnectReason;
+use renet::{Bytes, RenetServer};
+
 use crate::config::Config;
 use crate::noise::{Keypair, PublicKey, Session, accept};
-use crate::packet::{self, KEEPALIVE, Packet};
+use crate::packet::{self, DISCONNECT, KEEPALIVE, Packet, RENET};
+use crate::{CHANNEL, DISCONNECT_COPIES, DisconnectReason, renet_config};
 
 /// A connected client, as the server names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -63,6 +65,8 @@ pub struct Server {
     half_open: BTreeMap<u32, HalfOpen>,
     connections: BTreeMap<u32, Connection>,
     attempts: HashMap<IpAddr, Attempts>,
+    renet: RenetServer,
+    last_update: Option<Duration>,
     outbox: Vec<(SocketAddr, Vec<u8>)>,
     events: VecDeque<ServerEvent>,
 }
@@ -76,6 +80,8 @@ impl Server {
             half_open: BTreeMap::new(),
             connections: BTreeMap::new(),
             attempts: HashMap::new(),
+            renet: RenetServer::new(renet_config()),
+            last_update: None,
             outbox: Vec::new(),
             events: VecDeque::new(),
         }
@@ -187,19 +193,21 @@ impl Server {
     ) {
         let header = packet::data_header(receiver);
         if let Some(connection) = self.connections.get_mut(&receiver) {
-            if connection.session.open(&header, counter, sealed).is_ok() {
-                connection.last_received = now;
-                // Follow the client if its address changed (NAT rebinding).
-                connection.addr = from;
-            }
+            let Ok(payload) = connection.session.open(&header, counter, sealed) else {
+                return;
+            };
+            connection.last_received = now;
+            // Follow the client if its address changed (NAT rebinding).
+            connection.addr = from;
+            self.handle_payload(receiver, &payload);
             return;
         }
         let Some(open) = self.half_open.get_mut(&receiver) else {
             return;
         };
-        if open.session.open(&header, counter, sealed).is_err() {
+        let Ok(payload) = open.session.open(&header, counter, sealed) else {
             return;
-        }
+        };
         let open = self.half_open.remove(&receiver).expect("just found");
         self.connections.insert(
             receiver,
@@ -211,15 +219,79 @@ impl Server {
                 last_sent: now,
             },
         );
+        self.renet.add_connection(renet_id(receiver));
         self.events.push_back(ServerEvent::Connected {
             client: ClientId(receiver),
             key: open.key,
             addr: from,
         });
+        self.handle_payload(receiver, &payload);
+    }
+
+    fn handle_payload(&mut self, index: u32, payload: &[u8]) {
+        match payload.split_first() {
+            Some((&RENET, body)) => {
+                // Can't fail: the connection was just found.
+                let _ = self.renet.process_packet_from(body, renet_id(index));
+            }
+            Some((&DISCONNECT, _)) => self.drop_connection(index, DisconnectReason::ClosedByPeer),
+            _ => {}
+        }
+    }
+
+    /// Forgets a connection and reports why.
+    fn drop_connection(&mut self, index: u32, reason: DisconnectReason) {
+        if self.connections.remove(&index).is_some() {
+            self.renet.remove_connection(renet_id(index));
+            self.events.push_back(ServerEvent::Disconnected {
+                client: ClientId(index),
+                reason,
+            });
+        }
+    }
+
+    /// Queues a message for a client. Dropped if it isn't connected.
+    pub fn send(&mut self, client: ClientId, message: impl Into<Bytes>) {
+        if self.connections.contains_key(&client.0) {
+            self.renet
+                .send_message(renet_id(client.0), CHANNEL, message);
+        }
+    }
+
+    /// The next message from a client, in the order they were sent.
+    pub fn receive_message(&mut self, client: ClientId) -> Option<Bytes> {
+        if !self.connections.contains_key(&client.0) {
+            return None;
+        }
+        self.renet.receive_message(renet_id(client.0), CHANNEL)
+    }
+
+    /// Closes a client's connection, telling the client.
+    pub fn disconnect(&mut self, client: ClientId) {
+        let Some(connection) = self.connections.get_mut(&client.0) else {
+            return;
+        };
+        // The connection is dropped right after, so its send time no
+        // longer matters.
+        let at = connection.last_sent;
+        for _ in 0..DISCONNECT_COPIES {
+            let packet = connection.seal(&[DISCONNECT], at);
+            self.outbox.push((connection.addr, packet));
+        }
+        self.drop_connection(client.0, DisconnectReason::Closed);
     }
 
     /// Runs timers: half-open expiry, keepalives, idle timeouts.
     pub fn update(&mut self, now: Duration) {
+        let since = now.saturating_sub(self.last_update.unwrap_or(now));
+        self.last_update = Some(now);
+        self.renet.update(since);
+        while let Some(event) = self.renet.get_event() {
+            if let renet::ServerEvent::ClientDisconnected { client_id, reason } = event {
+                let reason = DisconnectReason::Channel(format!("{reason:?}"));
+                self.drop_connection(client_id as u32, reason);
+            }
+        }
         let config = &self.config;
         self.half_open
             .retain(|_, open| now.saturating_sub(open.started) < config.handshake_timeout);
@@ -229,17 +301,23 @@ impl Server {
         for (&index, connection) in &mut self.connections {
             if now.saturating_sub(connection.last_received) >= config.idle_timeout {
                 timed_out.push(index);
-            } else if now.saturating_sub(connection.last_sent) >= config.keepalive {
+                continue;
+            }
+            let bodies = self
+                .renet
+                .get_packets_to_send(renet_id(index))
+                .unwrap_or_default();
+            for body in bodies {
+                let packet = connection.seal(&[&[RENET], &body[..]].concat(), now);
+                self.outbox.push((connection.addr, packet));
+            }
+            if now.saturating_sub(connection.last_sent) >= config.keepalive {
                 let packet = connection.seal(&[KEEPALIVE], now);
                 self.outbox.push((connection.addr, packet));
             }
         }
         for index in timed_out {
-            self.connections.remove(&index);
-            self.events.push_back(ServerEvent::Disconnected {
-                client: ClientId(index),
-                reason: DisconnectReason::TimedOut,
-            });
+            self.drop_connection(index, DisconnectReason::TimedOut);
         }
     }
 
@@ -252,6 +330,11 @@ impl Server {
     pub fn take_packets(&mut self) -> Vec<(SocketAddr, Vec<u8>)> {
         std::mem::take(&mut self.outbox)
     }
+}
+
+/// renet's name for a connection.
+fn renet_id(index: u32) -> renet::ClientId {
+    u64::from(index)
 }
 
 impl Connection {
