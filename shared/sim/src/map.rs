@@ -1,0 +1,266 @@
+//! The tile map: terrain per tile, stored in 32x32 chunks so saves and
+//! network updates can send only the chunks that changed.
+
+use thiserror::Error;
+
+use crate::terrain::TerrainId;
+
+/// Tiles along each side of a chunk.
+pub const CHUNK_SIZE: u32 = 32;
+const CHUNK_TILES: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
+
+/// A tile's position on the map. Signed, so neighbors of edge tiles can be
+/// computed and then checked with [`TileMap::contains`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TilePos {
+    pub x: i32,
+    pub y: i32,
+}
+
+impl TilePos {
+    pub const fn new(x: i32, y: i32) -> Self {
+        Self { x, y }
+    }
+
+    /// The chunk this tile is in. Only meaningful for tiles on the map.
+    pub fn chunk(self) -> ChunkPos {
+        ChunkPos {
+            x: self.x as u32 / CHUNK_SIZE,
+            y: self.y as u32 / CHUNK_SIZE,
+        }
+    }
+}
+
+/// A chunk's position, in chunks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ChunkPos {
+    pub x: u32,
+    pub y: u32,
+}
+
+/// A 32x32 block of tiles. Chunks on the right and bottom edges may stick
+/// out past the map; those tiles are unused.
+#[derive(Debug, Clone)]
+pub struct Chunk {
+    terrain: Box<[TerrainId; CHUNK_TILES]>,
+}
+
+impl Chunk {
+    fn filled(terrain: TerrainId) -> Self {
+        Self {
+            terrain: Box::new([terrain; CHUNK_TILES]),
+        }
+    }
+
+    /// Terrain at a position inside the chunk (0 to 31 on each side).
+    pub fn terrain(&self, x: u32, y: u32) -> TerrainId {
+        self.terrain[local_index(x, y)]
+    }
+}
+
+fn local_index(x: u32, y: u32) -> usize {
+    (y * CHUNK_SIZE + x) as usize
+}
+
+/// Why a map couldn't be made.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum MapError {
+    #[error("maps need a width and height of at least 1 (got {width}x{height})")]
+    BadSize { width: u32, height: u32 },
+}
+
+/// The terrain of one map.
+#[derive(Debug, Clone)]
+pub struct TileMap {
+    width: u32,
+    height: u32,
+    chunks_wide: u32,
+    chunks_high: u32,
+    /// Row by row.
+    chunks: Vec<Chunk>,
+    changed: Vec<bool>,
+}
+
+impl TileMap {
+    /// A map of the given size, filled with one terrain.
+    pub fn new(width: u32, height: u32, fill: TerrainId) -> Result<Self, MapError> {
+        if width == 0 || height == 0 || width > i32::MAX as u32 || height > i32::MAX as u32 {
+            return Err(MapError::BadSize { width, height });
+        }
+        let chunks_wide = width.div_ceil(CHUNK_SIZE);
+        let chunks_high = height.div_ceil(CHUNK_SIZE);
+        let count = (chunks_wide * chunks_high) as usize;
+        Ok(Self {
+            width,
+            height,
+            chunks_wide,
+            chunks_high,
+            chunks: vec![Chunk::filled(fill); count],
+            changed: vec![false; count],
+        })
+    }
+
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    pub fn chunks_wide(&self) -> u32 {
+        self.chunks_wide
+    }
+
+    pub fn chunks_high(&self) -> u32 {
+        self.chunks_high
+    }
+
+    /// Whether the tile is on the map.
+    pub fn contains(&self, pos: TilePos) -> bool {
+        pos.x >= 0 && pos.y >= 0 && (pos.x as u32) < self.width && (pos.y as u32) < self.height
+    }
+
+    /// The terrain at a tile, or `None` off the map.
+    pub fn terrain(&self, pos: TilePos) -> Option<TerrainId> {
+        let (chunk, local) = self.locate(pos)?;
+        Some(self.chunks[chunk].terrain[local])
+    }
+
+    /// Changes a tile's terrain. Returns `false` off the map.
+    pub fn set_terrain(&mut self, pos: TilePos, terrain: TerrainId) -> bool {
+        let Some((chunk, local)) = self.locate(pos) else {
+            return false;
+        };
+        let tile = &mut self.chunks[chunk].terrain[local];
+        if *tile != terrain {
+            *tile = terrain;
+            self.changed[chunk] = true;
+        }
+        true
+    }
+
+    /// A chunk, or `None` past the edge.
+    pub fn chunk(&self, pos: ChunkPos) -> Option<&Chunk> {
+        (pos.x < self.chunks_wide && pos.y < self.chunks_high)
+            .then(|| &self.chunks[self.chunk_index(pos)])
+    }
+
+    /// The chunks changed since the last call, row by row.
+    pub fn take_changed_chunks(&mut self) -> Vec<ChunkPos> {
+        let mut changed = Vec::new();
+        for (index, flag) in self.changed.iter_mut().enumerate() {
+            if std::mem::take(flag) {
+                let index = index as u32;
+                changed.push(ChunkPos {
+                    x: index % self.chunks_wide,
+                    y: index / self.chunks_wide,
+                });
+            }
+        }
+        changed
+    }
+
+    fn chunk_index(&self, pos: ChunkPos) -> usize {
+        (pos.y * self.chunks_wide + pos.x) as usize
+    }
+
+    /// The chunk index and the index inside the chunk, or `None` off the map.
+    fn locate(&self, pos: TilePos) -> Option<(usize, usize)> {
+        if !self.contains(pos) {
+            return None;
+        }
+        let (x, y) = (pos.x as u32, pos.y as u32);
+        let chunk = self.chunk_index(pos.chunk());
+        Some((chunk, local_index(x % CHUNK_SIZE, y % CHUNK_SIZE)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terrain::TerrainId;
+
+    const SOIL: TerrainId = TerrainId(0);
+    const ROCK: TerrainId = TerrainId(3);
+
+    #[test]
+    fn a_new_map_is_filled_with_one_terrain() {
+        let map = TileMap::new(5, 3, SOIL).unwrap();
+        assert_eq!((map.width(), map.height()), (5, 3));
+        for y in 0..3 {
+            for x in 0..5 {
+                assert_eq!(map.terrain(TilePos::new(x, y)), Some(SOIL));
+            }
+        }
+    }
+
+    #[test]
+    fn maps_need_a_size() {
+        assert!(TileMap::new(0, 10, SOIL).is_err());
+        assert!(TileMap::new(10, 0, SOIL).is_err());
+    }
+
+    #[test]
+    fn tiles_outside_the_map_have_no_terrain() {
+        let map = TileMap::new(5, 3, SOIL).unwrap();
+        for pos in [
+            TilePos::new(-1, 0),
+            TilePos::new(0, -1),
+            TilePos::new(5, 0),
+            TilePos::new(0, 3),
+        ] {
+            assert!(!map.contains(pos), "{pos:?}");
+            assert_eq!(map.terrain(pos), None, "{pos:?}");
+        }
+    }
+
+    #[test]
+    fn sets_terrain() {
+        let mut map = TileMap::new(70, 40, SOIL).unwrap();
+        assert!(map.set_terrain(TilePos::new(69, 39), ROCK));
+        assert_eq!(map.terrain(TilePos::new(69, 39)), Some(ROCK));
+        assert_eq!(map.terrain(TilePos::new(68, 39)), Some(SOIL));
+        assert!(!map.set_terrain(TilePos::new(70, 0), ROCK));
+    }
+
+    #[test]
+    fn chunks_cover_the_map() {
+        assert_eq!(CHUNK_SIZE, 32);
+        let map = TileMap::new(70, 40, SOIL).unwrap();
+        assert_eq!((map.chunks_wide(), map.chunks_high()), (3, 2));
+        assert_eq!(TileMap::new(64, 32, SOIL).unwrap().chunks_wide(), 2);
+        assert_eq!(TilePos::new(33, 65).chunk(), ChunkPos { x: 1, y: 2 });
+    }
+
+    #[test]
+    fn tracks_changed_chunks() {
+        let mut map = TileMap::new(100, 100, SOIL).unwrap();
+        assert!(map.take_changed_chunks().is_empty());
+        map.set_terrain(TilePos::new(70, 5), ROCK);
+        map.set_terrain(TilePos::new(1, 40), ROCK);
+        map.set_terrain(TilePos::new(2, 41), ROCK);
+        assert_eq!(
+            map.take_changed_chunks(),
+            vec![ChunkPos { x: 2, y: 0 }, ChunkPos { x: 0, y: 1 }]
+        );
+        assert!(map.take_changed_chunks().is_empty());
+    }
+
+    #[test]
+    fn setting_the_same_terrain_is_not_a_change() {
+        let mut map = TileMap::new(10, 10, SOIL).unwrap();
+        map.set_terrain(TilePos::new(1, 1), SOIL);
+        assert!(map.take_changed_chunks().is_empty());
+    }
+
+    #[test]
+    fn reads_a_chunk() {
+        let mut map = TileMap::new(40, 40, SOIL).unwrap();
+        map.set_terrain(TilePos::new(33, 34), ROCK);
+        let chunk = map.chunk(ChunkPos { x: 1, y: 1 }).unwrap();
+        assert_eq!(chunk.terrain(1, 2), ROCK);
+        assert_eq!(chunk.terrain(0, 0), SOIL);
+        assert!(map.chunk(ChunkPos { x: 2, y: 0 }).is_none());
+    }
+}
