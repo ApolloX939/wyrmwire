@@ -32,7 +32,7 @@ pub struct Path {
     /// nearest reachable tile instead.
     pub reaches_target: bool,
     /// Total cost: each step's terrain path cost, times 1.41 for diagonals.
-    pub cost: u32,
+    pub cost: u64,
 }
 
 /// Finds paths using terrain path costs.
@@ -92,11 +92,11 @@ impl Pathfinder {
     }
 
     /// A lower bound on the cost between two tiles, in hundredths.
-    fn estimate(&self, a: TilePos, b: TilePos) -> u32 {
-        let dx = a.x.abs_diff(b.x);
-        let dy = a.y.abs_diff(b.y);
+    fn estimate(&self, a: TilePos, b: TilePos) -> u64 {
+        let dx = u64::from(a.x.abs_diff(b.x));
+        let dy = u64::from(a.y.abs_diff(b.y));
         let (low, high) = (dx.min(dy), dx.max(dy));
-        (low * DIAGONAL + (high - low) * STRAIGHT).saturating_mul(self.min_cost)
+        (low * u64::from(DIAGONAL) + (high - low) * u64::from(STRAIGHT)) * u64::from(self.min_cost)
     }
 
     /// Finds the cheapest path. If the target can't be reached (or is
@@ -112,7 +112,19 @@ impl Pathfinder {
         let index = |p: TilePos| p.y as usize * width + p.x as usize;
         let pos_of = |i: usize| TilePos::new((i % width) as i32, (i / width) as i32);
 
-        let mut cost = vec![u32::MAX; count];
+        // Each tile's path cost (0 = impassable), copied out of the chunks
+        // once so the search below only does array lookups.
+        let height = map.height() as i32;
+        let mut grid = vec![0u32; count];
+        for y in 0..height {
+            for x in 0..width as i32 {
+                let pos = TilePos::new(x, y);
+                grid[index(pos)] = self.tile_cost(map, pos).unwrap_or(0);
+            }
+        }
+        let open_at = |x: i32, y: i32| grid[y as usize * width + x as usize] != 0;
+
+        let mut cost = vec![u64::MAX; count];
         let mut came_from = vec![usize::MAX; count];
         let mut done = vec![false; count];
         // Ordered by estimated total, then distance left, then position,
@@ -139,11 +151,21 @@ impl Pathfinder {
             }
             for (dx, dy) in DIRECTIONS {
                 let next = TilePos::new(here.x + dx, here.y + dy);
-                if !self.can_step(map, here, next) {
+                if next.x < 0 || next.y < 0 || next.x >= width as i32 || next.y >= height {
                     continue;
                 }
                 let next_i = index(next);
-                let next_cost = cost[i] + self.step_cost(map, here, next);
+                let tile = grid[next_i];
+                if tile == 0 {
+                    continue;
+                }
+                let diagonal = dx != 0 && dy != 0;
+                // No squeezing diagonally past an impassable corner.
+                if diagonal && !(open_at(here.x + dx, here.y) && open_at(here.x, here.y + dy)) {
+                    continue;
+                }
+                let step = tile * if diagonal { DIAGONAL } else { STRAIGHT };
+                let next_cost = cost[i] + u64::from(step);
                 if next_cost < cost[next_i] {
                     cost[next_i] = next_cost;
                     came_from[next_i] = i;
@@ -158,7 +180,7 @@ impl Pathfinder {
     fn path(
         &self,
         came_from: &[usize],
-        cost: &[u32],
+        cost: &[u64],
         end: usize,
         reaches_target: bool,
         pos_of: impl Fn(usize) -> TilePos,
@@ -180,7 +202,7 @@ impl Pathfinder {
     /// The passable tile nearest to `pos` (by walking distance on open
     /// ground), or `None` if nothing on the map is passable.
     pub fn nearest_passable(&self, map: &TileMap, pos: TilePos) -> Option<TilePos> {
-        let mut best: Option<(u32, i32, i32)> = None;
+        let mut best: Option<(u64, i32, i32)> = None;
         for y in 0..map.height() as i32 {
             for x in 0..map.width() as i32 {
                 let tile = TilePos::new(x, y);
@@ -342,6 +364,20 @@ mod tests {
         for _ in 0..10 {
             assert_eq!(tiles(&find(&w, (0, 0), (7, 4)).unwrap()), first);
         }
+    }
+
+    #[test]
+    fn long_expensive_paths_do_not_overflow() {
+        let defs = TerrainDefs::from_ron(
+            r#"[(id: "bog", name: "Bog", passable: true, path_cost: 65535, fertility: 0, color: (0, 0, 0))]"#,
+        )
+        .unwrap();
+        let map = TileMap::new(800, 1, TerrainId(0)).unwrap();
+        let path = Pathfinder::new(&defs)
+            .find(&map, TilePos::new(0, 0), TilePos::new(799, 0))
+            .unwrap();
+        assert!(path.reaches_target);
+        assert_eq!(path.cost, 799 * 65_535);
     }
 
     #[test]

@@ -5,8 +5,9 @@ use std::hint::black_box;
 
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use wyrmwire_sim::map::{TileMap, TilePos};
-use wyrmwire_sim::map_sim::{Command, MapSim};
+use wyrmwire_sim::map_sim::{ColonistId, Command, MapSim};
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
+use wyrmwire_sim::path::Pathfinder;
 use wyrmwire_sim::rng::SimRng;
 use wyrmwire_sim::terrain::{TerrainDefs, TerrainId};
 
@@ -110,11 +111,95 @@ fn mapgen(c: &mut Criterion) {
     group.finish();
 }
 
+/// A generated map with its terrain types.
+fn generated(size: u32) -> (TerrainDefs, TileMap) {
+    let defs = TerrainDefs::builtin();
+    let generator = MapGenerator::new(&MapGenSettings::builtin(), &defs).unwrap();
+    let map = generator.generate(size, size, 42).unwrap();
+    (defs, map)
+}
+
+fn pathfinding(c: &mut Criterion) {
+    let mut group = c.benchmark_group("path");
+    for size in SIZES {
+        let (defs, mut map) = generated(size);
+        let finder = Pathfinder::new(&defs);
+        let last = size as i32 - 1;
+        let start = finder.nearest_passable(&map, TilePos::new(0, 0)).unwrap();
+        let end = finder
+            .nearest_passable(&map, TilePos::new(last, last))
+            .unwrap();
+        group.bench_with_input(BenchmarkId::new("corner_to_corner", size), &size, |b, _| {
+            b.iter(|| black_box(finder.find(&map, start, end)));
+        });
+        // Wall off the far corner with deep water: the search must explore
+        // everything it can reach before settling for the nearest tile.
+        let deep = defs.id_of("deep_water").unwrap();
+        for i in 0..=last {
+            map.set_terrain(TilePos::new(last - 1, i), deep);
+        }
+        let cut_off = TilePos::new(last, last / 2);
+        group.bench_with_input(BenchmarkId::new("unreachable", size), &size, |b, _| {
+            b.iter(|| black_box(finder.find(&map, start, cut_off)));
+        });
+    }
+    group.finish();
+}
+
+fn walking(c: &mut Criterion) {
+    let mut group = c.benchmark_group("tick_walking");
+    for colonists in [3u32, 30] {
+        group.bench_with_input(
+            BenchmarkId::from_parameter(colonists),
+            &colonists,
+            |b, &colonists| {
+                let (defs, map) = generated(250);
+                let mut sim = MapSim::new(map, defs, 42, 1);
+                for i in 0..colonists {
+                    sim.spawn_colonist("Ash", TilePos::new(10 + i as i32 * 7, 10));
+                }
+                let mut rng = SimRng::new(3);
+                let mut order = |sim: &mut MapSim| {
+                    for i in 0..colonists {
+                        let target = TilePos::new(rng.below(250) as i32, rng.below(250) as i32);
+                        sim.submit(Command::MoveTo {
+                            colonist: ColonistId(i),
+                            target,
+                        });
+                    }
+                };
+                order(&mut sim);
+                sim.step();
+                // Re-order every 200 ticks so colonists keep walking; the
+                // pathfinding for new orders is included.
+                let mut ticks = 0;
+                b.iter(|| {
+                    ticks += 1;
+                    if ticks % 200 == 0 {
+                        order(&mut sim);
+                    }
+                    sim.step();
+                });
+            },
+        );
+    }
+    group.finish();
+}
+
 fn rng(c: &mut Criterion) {
     let mut rng = SimRng::new(42);
     c.bench_function("rng/next_u64", |b| b.iter(|| black_box(rng.next_u64())));
     c.bench_function("rng/below_6", |b| b.iter(|| black_box(rng.below(6))));
 }
 
-criterion_group!(benches, tick, state_hash, tile_map, mapgen, rng);
+criterion_group!(
+    benches,
+    tick,
+    state_hash,
+    tile_map,
+    mapgen,
+    pathfinding,
+    walking,
+    rng
+);
 criterion_main!(benches);

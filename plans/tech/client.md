@@ -21,6 +21,9 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - Decided chunk textures for drawing, 32-pixel tiles, camera controls, and a dev view at startup.
 - Built the dev view: `MapView` generates and draws a map, with a pan-and-zoom camera and a seed panel. The smoke test checks the map is drawn.
 
+- Decided RimWorld-style selection and orders, and speed keys.
+- Built colonists in the dev view: drawn with names and paths, selected by click, Shift-click, or box, ordered by right-click, with speed keys. The smoke test checks they spawn and walk.
+
 ## Next
 
 - Review the decisions and summary.
@@ -33,3 +36,4 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - 2026-12-02: Answered full-detail scope, UI approach, and accessibility.
 - 2026-12-02: Set up the Godot project and Rust extension; pinned Godot 4.7.2 and godot 0.5.6.
 - 2026-12-03: Answered map drawing questions; built the map view, camera, and dev panel.
+- 2026-12-03: Answered colonist control questions; built colonist drawing, selection, orders, and speed keys.

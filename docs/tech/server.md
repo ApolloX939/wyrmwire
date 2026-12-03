@@ -20,7 +20,10 @@ Plan: [plans/tech/server.md](../../plans/tech/server.md)
   - Random numbers come from a seeded PCG generator, with ranges computed in the sim crate so a library update can't change them. Each map gets its own stream from the world seed.
   - A state hash (FNV-1a) fingerprints a map's state for checking that the server and a client agree.
 - Maps are tile grids of any size, stored in 32x32 chunks. The map tracks which chunks changed, so saves and network updates can send only those.
-- Game data is defined in RON files in `shared/data/`, embedded in the binaries. Terrain types come first: id, name, passable, path cost, fertility, and a color for drawing until there's art. Saves and network messages refer to a terrain type by its position in the list, so new types go at the end.
+- Colonists are ECS entities with a stable colonist id (used in commands and network messages), a name, and a tile position. They can share tiles; there's no collision.
+- Pathfinding is A* on the tile grid: 8 directions, diagonal steps cost 1.41x, and no squeezing diagonally past an impassable corner. Terrain path costs weigh the route. If the target can't be reached, the colonist goes to the nearest reachable tile. If the way becomes blocked while walking, the colonist finds a new path.
+- Colonists walk at a speed stat (placeholder: 10 ticks per tile on normal ground, 2 tiles a second at 1x), slowed by terrain path cost and by diagonals, using integer progress per tick.
+- Game data is defined in RON files in `shared/data/`, embedded in the binaries. Terrain types come first: id, name, passable, path cost, fertility, and a color for drawing until there's art. Saves and network messages refer to a terrain type by its position in the list, so new types go at the end. Placeholder colonist names are in `shared/data/names.ron`.
 - The server saves to PostgreSQL periodically (changed state, for example every minute), and right away for important events such as trades, peace terms, and a colony being wiped out. A crash loses at most about a minute.
 - Simulation threads come from a fixed pool sized to the machine's CPU, built with rayon. Maps run as work items on the pool.
 - Database access uses sqlx, including its migrations.
