@@ -45,6 +45,8 @@ func _check_map_view() -> bool:
 	if not pixel.is_equal_approx(expected):
 		_fail("pixel color %s doesn't match terrain color %s" % [pixel, expected])
 		return false
+	if not _check_colonists(view):
+		return false
 	if view.map_seed() != 42:
 		_fail("expected seed 42, got %s" % view.map_seed())
 		return false
@@ -53,6 +55,38 @@ func _check_map_view() -> bool:
 		_fail("regenerating should replace the old sprites")
 		return false
 	view.free()
+	return true
+
+
+# Starting colonists exist, and walk when ordered as the sim runs.
+func _check_colonists(view: Node2D) -> bool:
+	var colonists: Array = view.colonists()
+	if colonists.size() != 3:
+		_fail("expected 3 starting colonists, got %s" % colonists.size())
+		return false
+	var first: Dictionary = colonists[0]
+	for key in ["id", "name", "tile", "draw_tile", "path"]:
+		if not first.has(key):
+			_fail("colonist info is missing %s: %s" % [key, first])
+			return false
+	var start: Vector2i = first["tile"]
+	view.order_move(PackedInt64Array([first["id"]]), start.x - 3, start.y)
+	view.run_ticks(5)
+	var walking: Dictionary = view.colonists()[0]
+	if walking["path"].is_empty():
+		_fail("ordered colonist has no path")
+		return false
+	if walking["draw_tile"] == Vector2(start):
+		_fail("colonist should be drawn part way into its first step")
+		return false
+	view.run_ticks(200)
+	if view.colonists()[0]["path"].size() != 0:
+		_fail("colonist should have arrived after 200 ticks")
+		return false
+	view.set_speed(2)
+	if view.speed() != 2:
+		_fail("expected speed 2, got %s" % view.speed())
+		return false
 	return true
 
 
