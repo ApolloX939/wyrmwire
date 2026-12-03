@@ -18,3 +18,8 @@ publish = false
 wyrmwire-sim = { path = "shared/sim" }
 wyrmwire-protocol = { path = "shared/protocol" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal"] }
+
+# Argon2 at its production cost is very slow unoptimized; optimize it even
+# in debug builds so local runs and tests stay quick.
+[profile.dev.package.argon2]
+opt-level = 3

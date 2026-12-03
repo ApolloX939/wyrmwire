@@ -1,6 +1,8 @@
 //! Wyrmwire account service: accounts, codexes, world directory, and friends.
 
+pub mod hash;
 pub mod password;
+pub mod recovery;
 pub mod username;
 
 /// The line printed when the service starts.
