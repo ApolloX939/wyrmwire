@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod key_file;
+pub mod players;
 
 /// The line printed when the server starts.
 pub fn startup_banner() -> String {
