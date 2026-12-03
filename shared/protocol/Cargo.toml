@@ -1,0 +1,7 @@
+[package]
+name = "wyrmwire-protocol"
+description = "Wyrmwire network messages, shared by the servers and the client."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
