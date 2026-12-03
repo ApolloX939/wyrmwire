@@ -17,6 +17,7 @@ Design: [docs/tech/tooling.md](../../docs/tech/tooling.md)
 - Decided to pin the Rust toolchain and the Godot version.
 - Decided on cargo-make as the task runner.
 - Rewrote the Design summary.
+- Added the pre-commit hook (`.githooks/pre-commit`) with a cSpell check of staged files, and `.vscode/settings.json` with US English and the project word list.
 
 ## Next
 
@@ -28,3 +29,4 @@ Design: [docs/tech/tooling.md](../../docs/tech/tooling.md)
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered CI service, CI checks, testing approach, server distribution, client distribution (deferred), and local tooling. Wrote the summary.
 - 2026-12-02: Answered CI OSes, pre-commit setup, version pinning, and task runner.
+- 2026-12-02: Added the pre-commit spell check and the workspace cSpell settings.

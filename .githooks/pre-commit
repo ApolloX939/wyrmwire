@@ -1,0 +1,31 @@
+#!/bin/sh
+# Pre-commit hook: spell-check staged files with cSpell (US English).
+# The word list is "cSpell.words" in .vscode/settings.json.
+#
+# Enable once per clone:  git config core.hooksPath .githooks
+# Needs Node.js (npx). cSpell is downloaded on first use.
+
+CSPELL_VERSION=10.7.0
+
+files=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$files" ] && exit 0
+
+if ! command -v npx >/dev/null 2>&1; then
+  echo "pre-commit: npx not found. Install Node.js to run the spell check." >&2
+  exit 1
+fi
+
+# One file name per line; don't expand wildcards in names.
+IFS='
+'
+set -f
+
+if ! npx --yes "cspell@$CSPELL_VERSION" lint \
+  --no-progress --no-summary --no-must-find-files \
+  --config .githooks/cspell.config.cjs \
+  -- $files; then
+  echo "" >&2
+  echo "pre-commit: unknown words found (listed above)." >&2
+  echo "Fix the spelling, or add the word to \"cSpell.words\" in .vscode/settings.json." >&2
+  exit 1
+fi

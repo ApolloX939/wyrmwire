@@ -33,7 +33,9 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
 ### Local development
 
 - A docker-compose dev stack starts PostgreSQL, the account service, and a world server locally with one command.
-- Pre-commit checks run format and lint before each commit. They're a hook script kept in the repo (for example, `.githooks/pre-commit`), enabled with one git config command.
+- Pre-commit checks run format and lint before each commit. They're a hook script kept in the repo, `.githooks/pre-commit`, enabled once per clone with `git config core.hooksPath .githooks`.
+- The pre-commit hook also spell-checks the staged files with cSpell (version 10.7.0, through npx, so it needs Node.js). Unknown words block the commit and are listed with file and line. The fix is to correct the spelling or add the word to `cSpell.words` in `.vscode/settings.json`.
+- The project uses US English. `.vscode/settings.json` sets cSpell to `en-US` and holds the project's word list, which both the editor and the hook use.
 - The Rust toolchain is pinned with `rust-toolchain.toml`. The Godot version is recorded in the repo and checked by tooling.
 - cargo-make is the task runner for common commands, such as building the client extension, running the server, and running tests.
 
