@@ -15,12 +15,19 @@ Design: [docs/tech/account-service.md](../../docs/tech/account-service.md)
 - Decided connected players keep playing during an outage.
 - Decided codex entries are saved as they're learned, queued if the service is down.
 - Wrote the summary and diagram in the Design section.
+- Decided recovery codes are single-use and can be regenerated.
+- Decided help requests are handled by support and moderator roles, assignable by any admin.
+- Decided only the starter admin can grant admin rights.
+- Decided host tokens are generated in the client.
+- Decided on rate limits, lockouts, recovery-code limits, and login alerts.
+- Rewrote the Design summary.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered sign-in, recovery, admin, ban appeals, storage, outages, and codex sync. Wrote the summary.
+- 2026-12-02: Answered recovery codes, help desk roles, granting admin, host tokens, and login protections.

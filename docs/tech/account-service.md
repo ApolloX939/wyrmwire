@@ -18,12 +18,19 @@ Plan: [plans/tech/account-service.md](../../plans/tech/account-service.md)
 
 - Players sign up with a username and password. Passwords are hashed with Argon2. No email is needed.
 - At sign-up, the player gets 10 recovery codes. Account recovery needs one of them; without a code, an account can't be recovered.
+- Each recovery code works once. While logged in, a player can generate a new set of 10, which cancels the old ones.
 - Recovery is requested through a help option at the login screen, all inside the client.
+- Login protections:
+  - rate limits on login attempts, per address and per account,
+  - a temporary lockout after several failed passwords,
+  - the same limits on recovery-code attempts,
+  - login alerts: on login, the player sees recent logins and failed attempts.
 
 ### Logins and world servers
 
 - On login, the service gives the client a signed ticket, valid for about 5 minutes, which world servers check only at connect time ([networking](networking.md)).
 - World servers register their address and public key on startup, using a host token, and send regular heartbeats. The service gives clients the world list and server keys.
+- A host generates the host token in the client, from their account, and puts it in the world server's TOML config. The host can revoke it from the client.
 
 ### Codex
 
@@ -33,6 +40,8 @@ Plan: [plans/tech/account-service.md](../../plans/tech/account-service.md)
 
 - The first (starter) global admin account is created with a command-line command on the service's machine.
 - All other global admin tasks are done from inside the game client.
+- Only the starter admin can grant or remove global admin rights.
+- Help requests are handled by role: "support" handles account recovery, and "moderator" handles ban appeals. Any global admin can assign these roles to admins.
 - When the service bans an account, it pushes the ban to world servers, which disconnect the player right away.
 - Players can appeal a ban through the help option at the login screen. A player can send at most one appeal every 30 days.
 
@@ -48,19 +57,16 @@ Plan: [plans/tech/account-service.md](../../plans/tech/account-service.md)
  | accounts (username + Argon2 password, 10 recovery codes)    |
  | login tickets (signed, ~5 min)   codex store                |
  | world directory + server keys    version checks   friends   |
- | help desk: recovery requests, ban appeals (1 per 30 days)   |
+ | help desk: recovery (support), appeals (moderator, 1/30d)   |
  | global admin (starter admin via CLI, then in-client)        |
+ | host tokens (made in client)  login limits, lockout, alerts |
  +----------------------------+--------------------------------+
             UDP + Noise       |       PostgreSQL (sqlx)
         clients, world servers
 ```
 
-Players create an account in the client with just a username and password, and save their 10 recovery codes, because there's no other way back in. Logging in returns a short-lived ticket for joining a world. World servers announce themselves when they start, keep a heartbeat going, and send codex entries as players earn them. The developer sets up the first admin from the command line; from then on, admins work entirely in the client, handling recovery requests, ban appeals, and bans, which reach world servers immediately.
+Players create an account in the client with just a username and password, and save their 10 recovery codes, because there's no other way back in. Logging in returns a short-lived ticket for joining a world. World servers announce themselves when they start, keep a heartbeat going, and send codex entries as players earn them. The developer sets up the first admin from the command line; from then on, admins work entirely in the client. Support handles recovery requests, moderators handle ban appeals, and bans reach world servers immediately. Only the starter admin can make new admins. Rate limits, lockouts, and login alerts protect accounts that have no email to fall back on.
 
 ## Open questions
 
-- Is each recovery code single-use, and can a player generate a new set (for example, after using some)?
-- Who handles help requests (recovery and appeals): any global admin, or specific roles?
-- Can global admins grant admin rights to other accounts from the client?
-- How does a host get a host token for their world server (for example, generated in the client from their account)?
-- Are there login protections, such as rate limits or lockouts after failed passwords?
+None for now.
