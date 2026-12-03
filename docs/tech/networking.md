@@ -19,6 +19,8 @@ Plan: [plans/tech/networking.md](../../plans/tech/networking.md)
 
 - On login, the account service gives the client a short-lived ticket signed with the service's key. The client shows it to a world server, which checks the signature itself without contacting the account service each time.
 - The ticket is only checked when connecting to a world. Once connected, the session continues even if the ticket expires.
+- A ticket is valid for about 5 minutes. The client gets a fresh one from the account service for every connection and reconnection.
+- When the account service bans an account, it pushes the ban to world servers over their existing connection (the heartbeat link), and the servers disconnect the player right away. Hosts can also ban players from their own world ([server](server.md)).
 - Each world server has its own key pair. On startup, it registers its address and public key with the account service, using a host token from the host's account, then sends regular heartbeats so the world directory shows whether it's up.
 
 ### Game state
@@ -42,6 +44,7 @@ client --UDP + Noise (IK, snow)--> account service
          login -> signed ticket; world directory + server keys; codex; friends
 world server --UDP + Noise--> account service
          register address + key on startup (host token); heartbeats
+         <- bans pushed back over this link
 client --UDP + Noise (IK, snow)--> world server
          ticket checked locally; commands up; snapshot + deltas down
          (viewed map + world map only)
@@ -53,5 +56,4 @@ Every connection is UDP, encrypted with Noise. The client knows the account serv
 
 ## Open questions
 
-- How long is a ticket valid for connecting (for example, a few minutes), and does the client fetch a fresh one for each connection?
-- Since tickets are only checked at connect time, how does a ban by the account service reach a player who's already connected (for example, the world server checks with the service periodically, or bans are only per world)?
+None for now.

@@ -21,10 +21,12 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - Rewrote the Design section.
 - Decided tickets are only checked at connect time.
 - Decided world servers register their address and key on startup, with heartbeats.
+- Decided tickets last about 5 minutes and are fetched fresh for each connection.
+- Decided account-service bans are pushed to world servers over the heartbeat link.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
 - At setup: confirm renet's core still works with a custom transport.
 - During prototyping: set the postcard/bincode size threshold.
 
@@ -34,3 +36,4 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - 2026-12-02: Answered transport, encryption, handshake pattern, state sync, message format, and account service protocol. Wrote the summary.
 - 2026-12-02: Answered server keys, reliability library, format rule, login checks, disconnects, and lag.
 - 2026-12-02: Answered ticket checking and world server registration.
+- 2026-12-02: Answered ticket lifetime and how bans reach connected players.
