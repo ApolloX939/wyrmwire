@@ -5,7 +5,7 @@
 use bevy_ecs::prelude::*;
 use thiserror::Error;
 use wyrmwire_protocol::{
-    ChunkError, MapSnapshot, TickUpdate, Tile, WireChunk, WireColonist, WireCommand,
+    ChunkError, MapSnapshot, TickUpdate, Tile, WireChunk, WireColonist, WireCommand, WireMotion,
 };
 
 use crate::colonist::{Name, Position, Walker};
@@ -30,6 +30,8 @@ pub enum NetError {
     UnknownTerrain(u16),
     #[error("unknown colonist {0}")]
     UnknownColonist(u32),
+    #[error("colonist {0} moved further along its path than it has")]
+    PathOutOfStep(u32),
 }
 
 impl From<TilePos> for Tile {
@@ -58,6 +60,39 @@ impl From<ColonistView> for WireColonist {
     }
 }
 
+impl From<&ColonistView> for WireMotion {
+    fn from(view: &ColonistView) -> Self {
+        Self {
+            id: view.id.0,
+            tile: view.pos.into(),
+            path_left: view.path.len() as u32,
+            progress: view.progress,
+            step_need: view.step_need,
+            searching: view.searching,
+        }
+    }
+}
+
+impl ColonistView {
+    /// Moves this copy of a colonist along its path. Changes nothing if
+    /// the motion is for another colonist or doesn't fit the path.
+    pub fn apply_motion(&mut self, motion: &WireMotion) -> Result<(), NetError> {
+        if motion.id != self.id.0 {
+            return Err(NetError::UnknownColonist(motion.id));
+        }
+        let left = motion.path_left as usize;
+        let Some(walked) = self.path.len().checked_sub(left) else {
+            return Err(NetError::PathOutOfStep(motion.id));
+        };
+        self.path.drain(..walked);
+        self.pos = motion.tile.into();
+        self.progress = motion.progress;
+        self.step_need = motion.step_need;
+        self.searching = motion.searching;
+        Ok(())
+    }
+}
+
 impl From<WireColonist> for ColonistView {
     fn from(wire: WireColonist) -> Self {
         Self {
@@ -72,13 +107,9 @@ impl From<WireColonist> for ColonistView {
     }
 }
 
-/// Colonists with a component changed (or added) since the last update.
-type ChangedColonist = Or<(
-    Changed<ColonistId>,
-    Changed<Name>,
-    Changed<Position>,
-    Changed<Walker>,
-)>;
+/// Colonists that are new or have a new name or route since the last
+/// update. They're sent in full.
+type NewOrRerouted = Or<(Added<ColonistId>, Changed<Name>, Changed<Walker>)>;
 
 impl MapSim {
     /// The whole map and every colonist, for a player joining.
@@ -109,24 +140,35 @@ impl MapSim {
             .into_iter()
             .map(|pos| wire_chunk(map, pos))
             .collect();
-        let mut changed: Vec<ColonistId> = self
+        let mut full: Vec<ColonistId> = self
             .world
-            .query_filtered::<&ColonistId, ChangedColonist>()
+            .query_filtered::<&ColonistId, NewOrRerouted>()
             .iter(&self.world)
             .copied()
             .collect();
-        changed.sort();
-        let colonists = self
-            .colonists()
-            .into_iter()
-            .filter(|view| changed.binary_search(&view.id).is_ok())
-            .map(WireColonist::from)
+        full.sort();
+        let mut moved: Vec<ColonistId> = self
+            .world
+            .query_filtered::<&ColonistId, Changed<Position>>()
+            .iter(&self.world)
+            .copied()
             .collect();
+        moved.sort();
+        let mut colonists = Vec::new();
+        let mut motion = Vec::new();
+        for view in self.colonists() {
+            if full.binary_search(&view.id).is_ok() {
+                colonists.push(WireColonist::from(view));
+            } else if !view.path.is_empty() || moved.binary_search(&view.id).is_ok() {
+                motion.push(WireMotion::from(&view));
+            }
+        }
         self.world.clear_trackers();
         TickUpdate {
             tick: self.tick(),
             chunks,
             colonists,
+            motion,
             // Colonists can't be removed yet.
             removed_colonists: Vec::new(),
         }
@@ -243,7 +285,9 @@ mod tests {
     use crate::map::{CHUNK_SIZE, ChunkPos, TileMap, TilePos};
     use crate::map_sim::{ColonistId, ColonistView, Command, MapSim};
     use crate::terrain::{TerrainDefs, TerrainId};
-    use wyrmwire_protocol::{MapSnapshot, Run, Tile, WireChunk, WireColonist, WireCommand};
+    use wyrmwire_protocol::{
+        MapSnapshot, Run, TickUpdate, Tile, WireChunk, WireColonist, WireCommand,
+    };
 
     /// A 70x40 grass map (3x2 chunks) with 3 colonists.
     fn sim() -> MapSim {
@@ -362,30 +406,126 @@ mod tests {
         assert!(sim.tick_update().chunks.is_empty());
     }
 
-    #[test]
-    fn updates_send_only_colonists_that_changed() {
-        let mut sim = sim();
+    /// Orders colonist 1 to walk, runs `ticks` ticks, and returns each
+    /// tick's update.
+    fn walk_colonist_1(sim: &mut MapSim, ticks: usize) -> Vec<TickUpdate> {
         sim.tick_update();
         sim.submit(Command::MoveTo {
             colonist: ColonistId(1),
-            target: TilePos::new(36, 22),
+            target: TilePos::new(50, 30),
         });
-        let mut sent = 0;
-        for _ in 0..200 {
+        (0..ticks)
+            .map(|_| {
+                sim.step();
+                sim.tick_update()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_new_route_sends_the_colonist_in_full() {
+        let mut sim = sim();
+        let updates = walk_colonist_1(&mut sim, 1);
+        let ids: Vec<u32> = updates[0].colonists.iter().map(|c| c.id).collect();
+        assert_eq!(ids, [1]);
+        assert_eq!(
+            updates[0].colonists[0],
+            WireColonist::from(sim.colonist(ColonistId(1)).unwrap())
+        );
+        assert!(updates[0].motion.is_empty());
+    }
+
+    #[test]
+    fn walking_along_the_route_sends_only_motion() {
+        let mut sim = sim();
+        let updates = walk_colonist_1(&mut sim, 40);
+        for update in &updates[1..] {
+            assert!(update.colonists.is_empty(), "tick {}", update.tick);
+            let ids: Vec<u32> = update.motion.iter().map(|m| m.id).collect();
+            assert_eq!(ids, [1], "tick {}", update.tick);
+        }
+        let view = sim.colonist(ColonistId(1)).unwrap();
+        let last = updates.last().unwrap().motion[0];
+        assert_eq!(Tile::from(view.pos), last.tile);
+        assert_eq!(view.path.len(), last.path_left as usize);
+        assert_eq!(view.progress, last.progress);
+        assert_eq!(view.step_need, last.step_need);
+    }
+
+    #[test]
+    fn a_colonist_that_arrived_is_not_sent() {
+        let mut sim = sim();
+        let updates = walk_colonist_1(&mut sim, 400);
+        assert!(sim.colonist(ColonistId(1)).unwrap().path.is_empty());
+        let last = updates.last().unwrap();
+        assert!(last.colonists.is_empty() && last.motion.is_empty());
+    }
+
+    #[test]
+    fn motion_shortens_a_copy_of_the_path() {
+        let mut sim = sim();
+        let updates = walk_colonist_1(&mut sim, 40);
+        let mut copy = ColonistView::from(updates[0].colonists[0].clone());
+        for update in &updates[1..] {
+            copy.apply_motion(&update.motion[0]).unwrap();
+        }
+        assert_eq!(copy, sim.colonist(ColonistId(1)).unwrap());
+    }
+
+    #[test]
+    fn motion_that_does_not_fit_the_path_is_refused() {
+        let mut sim = sim();
+        let updates = walk_colonist_1(&mut sim, 2);
+        let mut copy = ColonistView::from(updates[0].colonists[0].clone());
+        let mut motion = updates[1].motion[0];
+        motion.path_left = copy.path.len() as u32 + 1;
+        let before = copy.clone();
+        assert_eq!(copy.apply_motion(&motion), Err(NetError::PathOutOfStep(1)));
+        assert_eq!(copy, before);
+        motion.id = 2;
+        assert_eq!(
+            copy.apply_motion(&motion),
+            Err(NetError::UnknownColonist(2))
+        );
+    }
+
+    /// Runs many random orders with a small search budget (so routes
+    /// change while colonists walk them) and keeps a client's copy of the
+    /// colonists from the updates alone.
+    #[test]
+    fn a_client_kept_up_with_updates_sees_the_same_colonists() {
+        let mut sim = sim();
+        sim.set_path_budget(20);
+        let mut copy: Vec<ColonistView> = sim
+            .snapshot()
+            .colonists
+            .into_iter()
+            .map(ColonistView::from)
+            .collect();
+        sim.tick_update();
+        let mut rng = crate::rng::SimRng::new(9);
+        for tick in 0..1_000 {
+            if tick % 60 == 0 {
+                for id in 0..3 {
+                    sim.submit(Command::MoveTo {
+                        colonist: ColonistId(id),
+                        target: TilePos::new(rng.below(70) as i32, rng.below(40) as i32),
+                    });
+                }
+            }
             sim.step();
             let update = sim.tick_update();
-            for colonist in &update.colonists {
-                assert_eq!(colonist.id, 1);
-                let now = WireColonist::from(sim.colonist(ColonistId(1)).unwrap());
-                assert_eq!(*colonist, now);
-                sent += 1;
+            for full in update.colonists {
+                let view = ColonistView::from(full);
+                let slot = copy.iter_mut().find(|c| c.id == view.id).unwrap();
+                *slot = view;
             }
+            for motion in &update.motion {
+                let slot = copy.iter_mut().find(|c| c.id.0 == motion.id).unwrap();
+                slot.apply_motion(motion).unwrap();
+            }
+            assert_eq!(copy, sim.colonists(), "tick {tick}");
         }
-        assert!(sent > 1, "sent {sent} times");
-        let arrived = sim.colonist(ColonistId(1)).unwrap();
-        assert!(arrived.path.is_empty());
-        sim.step();
-        assert!(sim.tick_update().colonists.is_empty());
     }
 
     #[test]

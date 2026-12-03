@@ -89,8 +89,10 @@ pub struct TickUpdate {
     pub tick: u64,
     /// Chunks whose terrain changed, in full.
     pub chunks: Vec<WireChunk>,
-    /// Colonists whose state changed (or who are new), in full.
+    /// Colonists that are new or whose route changed, in full.
     pub colonists: Vec<WireColonist>,
+    /// Colonists that only moved along their route.
+    pub motion: Vec<WireMotion>,
     pub removed_colonists: Vec<u32>,
 }
 
@@ -108,6 +110,19 @@ pub struct WireChunk {
 pub struct Run {
     pub terrain: u16,
     pub length: u16,
+}
+
+/// A colonist's progress along the route it was last sent. Its path is
+/// the end of that route, `path_left` tiles long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireMotion {
+    pub id: u32,
+    pub tile: Tile,
+    /// Tiles still to walk.
+    pub path_left: u32,
+    pub progress: u32,
+    pub step_need: u32,
+    pub searching: bool,
 }
 
 /// A colonist's full state.

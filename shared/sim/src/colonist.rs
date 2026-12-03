@@ -84,8 +84,9 @@ impl Walker {
 
     /// Switches to a route from the search's start (`route` excludes the
     /// start). If the colonist has walked off it, it first walks back along
-    /// its trail to where the route branches off.
-    pub fn set_route(&mut self, route: &[TilePos]) {
+    /// its trail to where the route branches off. Returns whether the path
+    /// changed.
+    pub fn set_route(&mut self, route: &[TilePos]) -> bool {
         let start = self.trail[0];
         let full = std::iter::once(&start).chain(route);
         // How much of the trail the route shares (at least the start).
@@ -98,10 +99,14 @@ impl Walker {
         let back = self.trail[shared - 1..self.trail.len() - 1].iter().rev();
         let forward = route.iter().skip(shared - 1);
         let path: VecDeque<TilePos> = back.chain(forward).copied().collect();
+        if path == self.path {
+            return false;
+        }
         if path.front() != self.path.front() {
             self.progress = 0;
         }
         self.path = path;
+        true
     }
 
     /// Progress needed for the step from `from` to `to`.
@@ -182,10 +187,12 @@ pub fn run_searches(
     let mut i = 0;
     while i < queue.0.len() && budget > 0 {
         let id = queue.0[i];
-        let Some((_, mut walker)) = walkers.iter_mut().find(|(c, _)| **c == id) else {
+        let Some((_, mut changes)) = walkers.iter_mut().find(|(c, _)| **c == id) else {
             queue.0.remove(i);
             continue;
         };
+        // Only a different route counts as a change (see `walk`).
+        let walker = changes.bypass_change_detection();
         let Some(search) = walker.search.as_mut() else {
             queue.0.remove(i);
             continue;
@@ -198,11 +205,14 @@ pub fn run_searches(
                 if walker.path.is_empty() {
                     walker.stop();
                 }
+                changes.set_changed();
                 queue.0.remove(i);
             }
             None => {
                 let guess = search.best_guess();
-                walker.set_route(&guess.tiles);
+                if walker.set_route(&guess.tiles) {
+                    changes.set_changed();
+                }
                 i += 1;
             }
         }
@@ -210,6 +220,9 @@ pub fn run_searches(
 }
 
 /// Moves every walking colonist forward one tick.
+///
+/// Walking along a route doesn't mark the [`Walker`] changed, so network
+/// updates can tell a new route (sent in full) from progress along one.
 pub fn walk(
     map: Res<TileMap>,
     pathfinder: Res<MapPathfinder>,
@@ -217,10 +230,12 @@ pub fn walk(
     mut walkers: Query<(&ColonistId, &mut Position, &mut Walker)>,
 ) {
     let pathfinder = &pathfinder.0;
-    for (&id, mut position, mut walker) in &mut walkers {
-        if walker.path.is_empty() {
+    for (&id, mut position, mut changes) in &mut walkers {
+        if changes.path.is_empty() {
             continue;
         }
+        let walker = changes.bypass_change_detection();
+        let mut new_route = false;
         walker.progress += PROGRESS_PER_TICK;
         while let Some(&next) = walker.path.front() {
             let here = position.0;
@@ -229,7 +244,8 @@ pub fn walk(
                 // new one from here. Either way, wait this tick.
                 if !walker.searching() {
                     let target = walker.target.expect("walking has a target");
-                    order_walk(pathfinder, &map, &mut queue, id, here, &mut walker, target);
+                    order_walk(pathfinder, &map, &mut queue, id, here, walker, target);
+                    new_route = true;
                 }
                 break;
             }
@@ -249,6 +265,9 @@ pub fn walk(
                     walker.stop();
                 }
             }
+        }
+        if new_route {
+            changes.set_changed();
         }
     }
 }

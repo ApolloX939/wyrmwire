@@ -4,6 +4,7 @@
 use std::hint::black_box;
 
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use wyrmwire_protocol::{MapSnapshot, TickUpdate, decode, encode};
 use wyrmwire_sim::map::{TileMap, TilePos};
 use wyrmwire_sim::map_sim::{ColonistId, Command, MapSim};
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
@@ -186,6 +187,74 @@ fn walking(c: &mut Criterion) {
     group.finish();
 }
 
+/// A generated map with `colonists` colonists walking to random places,
+/// already a few ticks into their walks.
+fn busy_sim(size: u32, colonists: u32) -> MapSim {
+    let (defs, map) = generated(size);
+    let mut sim = MapSim::new(map, defs, 42, 1);
+    for i in 0..colonists {
+        sim.spawn_colonist("Ash", TilePos::new(10 + i as i32 * 7, 10));
+    }
+    let mut rng = SimRng::new(3);
+    for i in 0..colonists {
+        let target = TilePos::new(
+            rng.below(u64::from(size)) as i32,
+            rng.below(u64::from(size)) as i32,
+        );
+        sim.submit(Command::MoveTo {
+            colonist: ColonistId(i),
+            target,
+        });
+    }
+    sim.run(30);
+    sim.tick_update();
+    sim
+}
+
+fn net(c: &mut Criterion) {
+    let mut group = c.benchmark_group("net");
+    for size in SIZES {
+        let mut sim = busy_sim(size, 30);
+        let snapshot = sim.snapshot();
+        let bytes = encode(&snapshot);
+        println!(
+            "net/snapshot/{size}: {} bytes, {} chunks, {} runs",
+            bytes.len(),
+            snapshot.chunks.len(),
+            snapshot.chunks.iter().map(|c| c.runs.len()).sum::<usize>()
+        );
+        group.bench_with_input(BenchmarkId::new("snapshot_encode", size), &size, |b, _| {
+            b.iter(|| black_box(encode(&sim.snapshot())));
+        });
+        let defs = TerrainDefs::builtin();
+        group.bench_with_input(BenchmarkId::new("snapshot_decode", size), &size, |b, _| {
+            b.iter(|| {
+                let snapshot: MapSnapshot = decode(&bytes).unwrap();
+                black_box(TileMap::from_snapshot(&snapshot, &defs).unwrap())
+            });
+        });
+        // A walking tick: every colonist moves, no terrain changes.
+        sim.step();
+        let update = encode(&sim.tick_update());
+        println!(
+            "net/tick_update/{size}: {} bytes with 30 colonists walking",
+            update.len()
+        );
+        group.bench_with_input(BenchmarkId::new("tick_update", size), &size, |b, _| {
+            b.iter(|| {
+                sim.step();
+                black_box(encode(&sim.tick_update()))
+            });
+        });
+        group.bench_with_input(
+            BenchmarkId::new("tick_update_decode", size),
+            &size,
+            |b, _| b.iter(|| black_box(decode::<TickUpdate>(&update).unwrap())),
+        );
+    }
+    group.finish();
+}
+
 fn rng(c: &mut Criterion) {
     let mut rng = SimRng::new(42);
     c.bench_function("rng/next_u64", |b| b.iter(|| black_box(rng.next_u64())));
@@ -200,6 +269,7 @@ criterion_group!(
     mapgen,
     pathfinding,
     walking,
+    net,
     rng
 );
 criterion_main!(benches);

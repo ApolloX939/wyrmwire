@@ -109,6 +109,14 @@ mod tests {
                 tick: 6,
                 chunks: vec![chunk],
                 colonists: vec![colonist()],
+                motion: vec![WireMotion {
+                    id: 3,
+                    tile: Tile { x: 8, y: 9 },
+                    path_left: 12,
+                    progress: 20_000,
+                    step_need: 141_000,
+                    searching: false,
+                }],
                 removed_colonists: vec![4],
             }),
         ]
