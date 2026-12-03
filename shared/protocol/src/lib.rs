@@ -4,9 +4,11 @@
 //! sim's types), so the wire format only changes on purpose. Every
 //! encoded message starts with one format byte, then the message.
 
+pub mod chunk;
 pub mod messages;
 pub mod wire;
 
+pub use chunk::{CHUNK_TILES, ChunkError};
 pub use messages::*;
 pub use wire::{DecodeError, decode, encode};
 
