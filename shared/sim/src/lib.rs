@@ -1,5 +1,7 @@
 //! Wyrmwire game rules and world simulation, shared by the servers and the client.
 
+pub mod terrain;
+
 /// Full-detail simulation ticks per second at normal game speed.
 /// The host's game speed setting scales this.
 pub const TICKS_PER_SECOND: u32 = 20;
