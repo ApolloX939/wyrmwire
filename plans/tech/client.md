@@ -18,9 +18,13 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - Decided to plan UI scale, colorblind modes, and key rebinding from the start.
 - Set up the client: Godot 4.7.2 project in client/godot, Rust extension (godot 0.5.6, api-4-7) in client/extension, with a headless smoke test.
 
+- Decided chunk textures for drawing, 32-pixel tiles, camera controls, and a dev view at startup.
+- Built the dev view: `MapView` generates and draws a map, with a pan-and-zoom camera and a seed panel. The smoke test checks the map is drawn.
+
 ## Next
 
 - Review the decisions and summary.
+- Replace the dev view with menus once networking exists.
 
 ## Log
 
@@ -28,3 +32,4 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - 2026-12-02: Answered view, Godot version and binding, Rust and GDScript split, platforms, map views, multiple maps, and art style. Wrote the summary.
 - 2026-12-02: Answered full-detail scope, UI approach, and accessibility.
 - 2026-12-02: Set up the Godot project and Rust extension; pinned Godot 4.7.2 and godot 0.5.6.
+- 2026-12-03: Answered map drawing questions; built the map view, camera, and dev panel.

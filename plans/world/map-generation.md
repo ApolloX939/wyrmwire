@@ -21,10 +21,13 @@ Design: [docs/world/map-generation.md](../../docs/world/map-generation.md)
 - Decided the host can change the minimum distance.
 - Deferred the size presets to prototyping.
 
+- Built local map generation in the sim (elevation and moisture noise, rules in `shared/data/mapgen.ron`), with a recorded-map test and a benchmark (about 19 ms for 250x250).
+
 ## Next
 
 - Review the decisions and summary.
 - During prototyping: set the world and local map size presets.
+- Tune the generation numbers; add biomes and the world map.
 
 ## Log
 
@@ -32,3 +35,4 @@ Design: [docs/world/map-generation.md](../../docs/world/map-generation.md)
 - 2026-12-02: Answered map source, structure, host settings, neighbors, outposts, and when local maps are generated. Wrote the summary.
 - 2026-12-02: Answered outpost shielding, minimum distance, extending the map, and map sizes.
 - 2026-12-02: Answered whether the host can change the minimum distance; deferred size presets.
+- 2026-12-03: Answered local map generation questions and built it.

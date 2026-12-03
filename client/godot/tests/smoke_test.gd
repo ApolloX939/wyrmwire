@@ -14,8 +14,46 @@ func _initialize() -> void:
 	if info.ticks_per_second() != 20:
 		_fail("expected 20 ticks per second, got %s" % info.ticks_per_second())
 		return
+	if not _check_map_view():
+		return
 	print("SMOKE TEST PASSED: ", info.banner())
 	quit(0)
+
+
+# Generates a map and checks it's drawn: one sprite per 32x32 chunk, with
+# pixels in the terrain's color.
+func _check_map_view() -> bool:
+	if not ClassDB.class_exists("MapView"):
+		_fail("class MapView not found")
+		return false
+	var view: Node2D = ClassDB.instantiate("MapView")
+	root.add_child(view)
+	view.generate(42, 70, 40)
+	if view.get_child_count() != 6:
+		_fail("expected 6 chunk sprites for a 70x40 map, got %s" % view.get_child_count())
+		return false
+	var last: Sprite2D = view.get_child(5)
+	if last.position != Vector2(64 * 32, 32 * 32):
+		_fail("last chunk sprite is at %s" % last.position)
+		return false
+	# The last chunk covers tiles 64-95 x 32-63, but the map ends at 69 x 39.
+	if not last.region_enabled or last.region_rect != Rect2(0, 0, 6, 8):
+		_fail("edge chunk should show only the 6x8 tiles on the map, shows %s" % last.region_rect)
+		return false
+	var pixel: Color = last.texture.get_image().get_pixel(5, 7)
+	var expected: Color = view.terrain_color_at(69, 39)
+	if not pixel.is_equal_approx(expected):
+		_fail("pixel color %s doesn't match terrain color %s" % [pixel, expected])
+		return false
+	if view.map_seed() != 42:
+		_fail("expected seed 42, got %s" % view.map_seed())
+		return false
+	view.generate(7, 30, 30)
+	if view.get_child_count() != 1:
+		_fail("regenerating should replace the old sprites")
+		return false
+	view.free()
+	return true
 
 
 func _fail(reason: String) -> void:

@@ -1,5 +1,7 @@
 //! Wyrmwire client: the Rust GDExtension loaded by the Godot project.
 
+mod map_view;
+
 use godot::prelude::*;
 
 struct WyrmwireExtension;

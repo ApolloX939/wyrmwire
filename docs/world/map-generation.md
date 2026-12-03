@@ -14,6 +14,8 @@ Plan: [plans/world/map-generation.md](../../plans/world/map-generation.md)
 - Each colony has its own local map.
 - Colonies must be at least 7 world tiles apart by default. The host can change this distance as a world setting.
 - The size presets (world map in tiles, local maps in cells) will be set during prototyping, once performance is measured. A friend invited with an invite code settles on an adjacent world tile, so the two are true neighbors ([gameplay loop](../game/gameplay-loop.md)).
+- Local maps are made from two noise fields, elevation and moisture (fractal Perlin noise from the `noise` crate). Elevation bands give deep water, shallow water, sand shores, land, and rock on high ground; on land, moisture picks grass or soil. The bands and noise settings are in `shared/data/mapgen.ron`, with placeholder numbers until prototyping.
+- The noise uses floats. Local maps are generated once, on the server, and saved, so they don't need to match bit for bit across machines. A test records the map for one seed, which shows in CI whether Windows and Linux agree anyway.
 - Colonies can found outposts (mines, farms, trade posts) on other tiles. Outposts follow the same rules as the main colony, including the offline shield.
 
 ## Design
