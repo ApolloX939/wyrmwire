@@ -18,13 +18,16 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - Decided the admin powers, with debug tools behind an "I am a Developer" setting and warning.
 - Decided on a built-in backup command with configurable scheduled backups.
 - Rewrote the Design summary.
+- Decided the thread pool uses rayon.
+- Decided developer mode and debug tool use are logged for admins only.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered runtime, worlds per process, simulation threading, ECS, tick rate, saving, and host admin. Wrote the summary.
 - 2026-12-02: Answered thread assignment, database library, config format, admin powers, and backups.
+- 2026-12-02: Answered thread pool library and developer mode visibility.

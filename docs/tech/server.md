@@ -13,14 +13,14 @@ Plan: [plans/tech/server.md](../../plans/tech/server.md)
 - Game state is organized as an ECS (Entity-Component-System), using bevy_ecs on its own, without the Bevy engine. It lives in the shared simulation crate, so the client uses the same ECS for prediction.
 - The full-detail simulation runs at 20 ticks per second at normal speed, scaled by the host's game speed setting.
 - The server saves to PostgreSQL periodically (changed state, for example every minute), and right away for important events such as trades, peace terms, and a colony being wiped out. A crash loses at most about a minute.
-- Simulation threads come from a fixed pool sized to the machine's CPU. Maps run as work items on the pool.
+- Simulation threads come from a fixed pool sized to the machine's CPU, built with rayon. Maps run as work items on the pool.
 - Database access uses sqlx, including its migrations.
 - Hosts manage the server through a TOML config file (world settings such as speed, regrowth, storyteller, sizes, and PvP limits), console commands, and in-game admin tools for the host or chosen admins.
 - In-game admins can:
   - manage players: kick, ban, unban, and grant or remove admin,
   - control the world: pause, change speed, and change world settings live (regrowth, storyteller style, minimum distance),
   - manage access: invite codes, a whitelist, and whether the world is listed in the directory.
-- Debug and cheat tools (spawn items or creatures, trigger events, inspect colonies) are available only to an admin who has turned on an "I am a Developer" setting and confirmed a warning message.
+- Debug and cheat tools (spawn items or creatures, trigger events, inspect colonies) are available only to an admin who has turned on an "I am a Developer" setting and confirmed a warning message. Turning it on, and each use of the tools, is recorded in the server log for admins. Other players aren't told.
 - A built-in command backs up the world. Backups also run automatically on a schedule set in the config file, keeping the last few.
 
 ## Design
@@ -32,7 +32,7 @@ Plan: [plans/tech/server.md](../../plans/tech/server.md)
  |    client connections   account checks   database   |
  |              ^            channels            v     |
  |  simulation threads (bevy_ecs, shared sim crate)    |
- |    fixed thread pool                                |
+ |    fixed thread pool (rayon)                        |
  |    full-detail maps (20 ticks/sec x game speed)     |
  |    coarse update for offline and unsettled maps     |
  +-----------------------------------------------------+
@@ -45,5 +45,4 @@ The async side handles everything that waits on the outside world: player connec
 
 ## Open questions
 
-- Is the fixed thread pool built on an existing library (for example, rayon) or written for the game?
-- Does the "I am a Developer" setting get recorded or shown to other players, so they know cheats may have been used?
+None for now.
