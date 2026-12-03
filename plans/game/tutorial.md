@@ -12,12 +12,17 @@ Design: [docs/game/tutorial.md](../../docs/game/tutorial.md)
 - Decided it's optional.
 - Decided multiplayer is taught through in-game tips and help pages.
 - Wrote the summary in the Design section.
+- Decided on three chapters of about 15 to 20 minutes, basics first, then any order.
+- Decided each chapter can be replayed.
+- Rewrote the Design summary.
 
 ## Next
 
-- Answer the remaining open questions in the design doc.
+- Review the decisions and summary.
+- With the architecture topic: decide whether the tutorial runs locally or on a private local server.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered form, topics covered, story, whether it's required, and how multiplayer is taught. Wrote the summary.
+- 2026-12-02: Answered tutorial length (chapters) and replaying.
