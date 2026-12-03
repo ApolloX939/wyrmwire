@@ -39,6 +39,7 @@
     "rngs",
     "rustc",
     "rustup",
+    "ruzstd",
     "Seedable",
     "Segoe",
     "serde",

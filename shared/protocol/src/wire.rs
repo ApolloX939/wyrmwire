@@ -1,14 +1,29 @@
 //! Encoding: one format byte, then the message.
 //!
-//! Only postcard is used now. The format byte lets another format be added
-//! later without breaking messages that are already understood.
+//! Messages are postcard. Ones over [`COMPRESS_ABOVE`] bytes are also
+//! compressed with zstd, which has its own format byte, so a receiver can
+//! tell the two apart and new formats can be added later.
 
+use std::io::Read;
+
+use ruzstd::decoding::StreamingDecoder;
+use ruzstd::encoding::{CompressionLevel, compress_to_vec};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use thiserror::Error;
 
 /// Format byte: postcard.
 pub const POSTCARD: u8 = 0;
+
+/// Format byte: postcard, compressed with zstd.
+pub const POSTCARD_ZSTD: u8 = 1;
+
+/// Messages bigger than this many bytes are compressed.
+pub const COMPRESS_ABOVE: usize = 8 * 1024;
+
+/// The most bytes a compressed message may unpack to, so a small message
+/// can't make the receiver unpack something huge.
+pub const MAX_MESSAGE: usize = 16 * 1024 * 1024;
 
 /// Why bytes couldn't be decoded as a message.
 #[derive(Debug, Error)]
@@ -21,26 +36,65 @@ pub enum DecodeError {
     Malformed(#[from] postcard::Error),
     #[error("{0} bytes left over after the message")]
     TrailingBytes(usize),
+    #[error("bad compressed message: {0}")]
+    Decompress(String),
+    #[error("compressed message unpacks to more than {MAX_MESSAGE} bytes")]
+    TooLarge,
 }
 
-/// Encodes a message.
+/// Encodes a message, compressing it if it's big and that makes it smaller.
 pub fn encode<T: Serialize>(message: &T) -> Vec<u8> {
-    let mut bytes = vec![POSTCARD];
-    bytes.extend(postcard::to_allocvec(message).expect("messages always encode"));
+    let body = postcard::to_allocvec(message).expect("messages always encode");
+    if body.len() > COMPRESS_ABOVE {
+        let packed = compress_to_vec(&body[..], CompressionLevel::Fastest);
+        if packed.len() < body.len() {
+            return with_format(POSTCARD_ZSTD, packed);
+        }
+    }
+    with_format(POSTCARD, body)
+}
+
+fn with_format(format: u8, body: Vec<u8>) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(body.len() + 1);
+    bytes.push(format);
+    bytes.extend(body);
     bytes
 }
 
 /// Decodes a message, refusing anything that isn't exactly one message.
 pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, DecodeError> {
     let (&format, body) = bytes.split_first().ok_or(DecodeError::Empty)?;
-    if format != POSTCARD {
-        return Err(DecodeError::UnknownFormat(format));
+    match format {
+        POSTCARD => parse(body),
+        POSTCARD_ZSTD => parse(&decompress(body)?),
+        other => Err(DecodeError::UnknownFormat(other)),
     }
+}
+
+fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, DecodeError> {
     let (message, rest) = postcard::take_from_bytes(body)?;
     if !rest.is_empty() {
         return Err(DecodeError::TrailingBytes(rest.len()));
     }
     Ok(message)
+}
+
+/// Unpacks one zstd frame, refusing bytes after it.
+fn decompress(mut packed: &[u8]) -> Result<Vec<u8>, DecodeError> {
+    let bad = |err: &dyn std::fmt::Display| DecodeError::Decompress(err.to_string());
+    let decoder = StreamingDecoder::new(&mut packed).map_err(|e| bad(&e))?;
+    let mut body = Vec::new();
+    decoder
+        .take(MAX_MESSAGE as u64 + 1)
+        .read_to_end(&mut body)
+        .map_err(|e| bad(&e))?;
+    if body.len() > MAX_MESSAGE {
+        return Err(DecodeError::TooLarge);
+    }
+    if !packed.is_empty() {
+        return Err(DecodeError::TrailingBytes(packed.len()));
+    }
+    Ok(body)
 }
 
 #[cfg(test)]
@@ -177,6 +231,78 @@ mod tests {
         assert!(matches!(
             decode::<ServerMessage>(&bytes),
             Err(DecodeError::TrailingBytes(1))
+        ));
+    }
+
+    /// A snapshot with 20 checkered chunks: about 60 KB plain.
+    fn big_snapshot() -> ServerMessage {
+        let checkered: Vec<u16> = (0..crate::CHUNK_TILES).map(|i| (i % 2) as u16).collect();
+        ServerMessage::MapSnapshot(MapSnapshot {
+            tick: 1,
+            width: 160,
+            height: 128,
+            chunks: (0..20)
+                .map(|i| WireChunk::from_tiles(i % 5, i / 5, &checkered))
+                .collect(),
+            colonists: vec![colonist()],
+        })
+    }
+
+    #[test]
+    fn messages_over_8_kb_are_compressed() {
+        assert_eq!(COMPRESS_ABOVE, 8 * 1024);
+        let big = big_snapshot();
+        let plain = postcard::to_allocvec(&big).unwrap();
+        assert!(plain.len() > COMPRESS_ABOVE);
+        let bytes = encode(&big);
+        assert_eq!(bytes[0], POSTCARD_ZSTD);
+        assert_eq!(POSTCARD_ZSTD, 1);
+        assert!(bytes.len() < plain.len() / 4, "{} bytes", bytes.len());
+        assert_eq!(decode::<ServerMessage>(&bytes).unwrap(), big);
+    }
+
+    #[test]
+    fn small_messages_are_not_compressed() {
+        for message in server_messages() {
+            assert_eq!(encode(&message)[0], POSTCARD);
+        }
+    }
+
+    #[test]
+    fn refuses_corrupt_compressed_messages() {
+        let bytes = encode(&big_snapshot());
+        let truncated = &bytes[..bytes.len() / 2];
+        assert!(decode::<ServerMessage>(truncated).is_err());
+        let mut garbled = bytes.clone();
+        garbled[1..5].fill(0xAA);
+        assert!(matches!(
+            decode::<ServerMessage>(&garbled),
+            Err(DecodeError::Decompress(_))
+        ));
+    }
+
+    #[test]
+    fn refuses_bytes_after_a_compressed_message() {
+        let mut bytes = encode(&big_snapshot());
+        bytes.push(0);
+        assert!(matches!(
+            decode::<ServerMessage>(&bytes),
+            Err(DecodeError::TrailingBytes(1))
+        ));
+    }
+
+    #[test]
+    fn refuses_messages_that_decompress_too_large() {
+        let zeros = vec![0u8; MAX_MESSAGE + 1];
+        let mut bytes = vec![POSTCARD_ZSTD];
+        bytes.extend(ruzstd::encoding::compress_to_vec(
+            &zeros[..],
+            ruzstd::encoding::CompressionLevel::Fastest,
+        ));
+        assert!(bytes.len() < 10_000);
+        assert!(matches!(
+            decode::<ServerMessage>(&bytes),
+            Err(DecodeError::TooLarge)
         ));
     }
 }
