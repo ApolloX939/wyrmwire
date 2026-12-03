@@ -10,6 +10,7 @@ pub mod noise;
 pub mod packet;
 pub mod replay;
 pub mod server;
+pub mod udp;
 
 #[cfg(test)]
 mod connection_tests;
@@ -18,6 +19,7 @@ pub use client::{Client, ClientState};
 pub use config::Config;
 pub use noise::{Keypair, PublicKey};
 pub use server::{ClientId, Server, ServerEvent};
+pub use udp::{UdpClient, UdpServer};
 
 use std::time::Duration;
 

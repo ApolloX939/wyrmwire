@@ -3155,6 +3155,8 @@ dependencies = [
  "renet",
  "snow",
  "thiserror",
+ "tokio",
+ "wyrmwire-protocol",
 ]
 
 [[package]]
