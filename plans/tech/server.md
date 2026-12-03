@@ -20,6 +20,7 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - Rewrote the Design summary.
 - Decided the thread pool uses rayon.
 - Decided developer mode and debug tool use are logged for admins only.
+- Set up the world-server crate: prints a startup banner and waits for Ctrl+C on Tokio.
 
 ## Next
 
@@ -31,3 +32,4 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - 2026-12-02: Answered runtime, worlds per process, simulation threading, ECS, tick rate, saving, and host admin. Wrote the summary.
 - 2026-12-02: Answered thread assignment, database library, config format, admin powers, and backups.
 - 2026-12-02: Answered thread pool library and developer mode visibility.
+- 2026-12-03: Set up the world-server crate skeleton.

@@ -11,7 +11,7 @@ Plan: [plans/tech/architecture.md](../../plans/tech/architecture.md)
 - The server is authoritative: it runs the whole simulation. Clients send commands and display the state they receive, and predict locally so the game feels responsive.
 - Game rules and data types live in a shared simulation crate used by both the server and the client. The client uses it for prediction.
 - The single-player tutorial runs on an embedded server: the client starts the server code on the player's machine, so single-player and multiplayer share one code path. The tutorial keeps its state in memory only, with no database.
-- The repo is a monorepo: one Cargo workspace (simulation, protocol, server, and the client's Godot extension), plus the Godot project, docs, and assets.
+- The repo is a monorepo: one Cargo workspace at the root, with each program in its own top-level folder (world server, account service, client) and the shared crates under `shared/`. Crates are named `wyrmwire-*`.
 - A central account service ([details](account-service.md)), which the developer runs, holds player accounts and each player's [codex](../world/story.md). World servers check logins with it. It also provides:
   - a world directory, where hosts list their worlds (public or by invite) so players can find them,
   - version checks, telling clients and servers which game versions are current or compatible,
@@ -49,22 +49,23 @@ Plan: [plans/tech/architecture.md](../../plans/tech/architecture.md)
                                 protocol crate
 ```
 
-Repo layout (one Cargo workspace):
+Repo layout (one Cargo workspace, set up 2026-12-03):
 
 ```
-crates/
-  sim/        game rules, world, data types (shared)
-  protocol/   network messages (shared)
-  server/     world server
-  client/     Godot extension (GDExtension)
-  accounts/   central account service
-godot/        Godot project
+Cargo.toml            workspace
+world-server/         wyrmwire-world-server     (binary)
+account-service/      wyrmwire-account-service  (binary)
+client/
+  extension/          wyrmwire-client           (Rust GDExtension)
+  godot/              Godot project
+shared/
+  sim/                wyrmwire-sim       game rules, world, data types
+  protocol/           wyrmwire-protocol  network messages
+dev/                  dev stack files (PostgreSQL init)
 docs/  plans/  assets/
 ```
 
 A host runs the world server, ideally with PostgreSQL in Docker. Players log in through the central account service, connect to the world server, and send commands. The server runs everything authoritatively, at full detail on maps players are viewing and coarsely elsewhere, while clients predict locally to stay responsive. Offline colonies run on an aggregate model that logs what happened; when anyone arrives, the results are applied to the map and full detail resumes. The tutorial uses the same server code, started inside the client and kept in memory.
-
-The crate names and the `accounts/` crate above are a starting layout, not a decision.
 
 ## Open questions
 

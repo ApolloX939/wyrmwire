@@ -1,2 +1,29 @@
 # Wyrmwire
 Old magic. New machines. A living world.
+
+## Layout
+
+| Folder | What it is |
+| ------ | ---------- |
+| `world-server/` | World server (`wyrmwire-world-server`): runs one persistent world |
+| `account-service/` | Account service (`wyrmwire-account-service`): accounts, codexes, world directory |
+| `client/extension/` | Client's Rust GDExtension (`wyrmwire-client`) |
+| `client/godot/` | Godot project |
+| `shared/sim/` | Game rules and simulation (`wyrmwire-sim`) |
+| `shared/protocol/` | Network messages (`wyrmwire-protocol`) |
+| `docs/`, `plans/` | Design docs and per-topic progress |
+
+## Development
+
+Requirements: Rust (rustup installs the pinned version from `rust-toolchain.toml`), Godot 4.7.2, Node.js (for the spell check), Docker (for the dev stack), and [cargo-make](https://github.com/sagiegurari/cargo-make).
+
+```sh
+git config core.hooksPath .githooks   # once per clone: format, lint, and spell checks
+export GODOT=/path/to/godot           # the Godot 4.7.2 executable
+
+cargo make test-all     # fmt, clippy, Rust tests, Godot smoke test
+cargo make run-client   # open the Godot project
+cargo make dev-up       # PostgreSQL, account service, and world server in Docker
+```
+
+The project uses US English.

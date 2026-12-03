@@ -16,14 +16,15 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - Decided only the viewed map runs at full detail (updated the architecture and server docs to match).
 - Decided on Godot Control nodes for UI.
 - Decided to plan UI scale, colorblind modes, and key rebinding from the start.
+- Set up the client: Godot 4.7.2 project in client/godot, Rust extension (godot 0.5.6, api-4-7) in client/extension, with a headless smoke test.
 
 ## Next
 
 - Review the decisions and summary.
-- At setup: check and pin the current Godot 4 and gdext versions.
 
 ## Log
 
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered view, Godot version and binding, Rust and GDScript split, platforms, map views, multiple maps, and art style. Wrote the summary.
 - 2026-12-02: Answered full-detail scope, UI approach, and accessibility.
+- 2026-12-03: Set up the Godot project and Rust extension; pinned Godot 4.7.2 and godot 0.5.6.

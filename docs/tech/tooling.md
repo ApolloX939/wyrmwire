@@ -36,8 +36,16 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
 - Pre-commit checks run format and lint before each commit. They're a hook script kept in the repo, `.githooks/pre-commit`, enabled once per clone with `git config core.hooksPath .githooks`.
 - The pre-commit hook also spell-checks the staged files with cSpell (version 10.7.0, through npx, so it needs Node.js). Unknown words block the commit and are listed with file and line. The fix is to correct the spelling or add the word to `cSpell.words` in `.vscode/settings.json`.
 - The project uses US English. `.vscode/settings.json` sets cSpell to `en-US` and holds the project's word list, which both the editor and the hook use.
-- The Rust toolchain is pinned with `rust-toolchain.toml`. The Godot version is recorded in the repo and checked by tooling.
-- cargo-make is the task runner for common commands, such as building the client extension, running the server, and running tests.
+- The Rust toolchain is pinned to 1.100.1 with `rust-toolchain.toml`. The Godot version (4.7.2) is in `client/godot/GODOT_VERSION`, and `cargo make godot-version-check` compares it with the installed Godot.
+- cargo-make is the task runner (`Makefile.toml`). Godot tasks find Godot through the `GODOT` environment variable (the path to the Godot executable; default `godot` on the PATH). Main tasks:
+  - `test-all`: format check, clippy, Rust tests, and the Godot smoke test,
+  - `godot-smoke`: builds the extension and checks, in headless mode, that Godot loads it,
+  - `run-world`, `run-account`, `run-client`,
+  - `dev-up` and `dev-down`: the Docker dev stack,
+  - `deny`: the dependency audit.
+- The pre-commit hook runs `cargo fmt --check` and clippy when Rust or Cargo files are staged, then the spell check.
+- The dev stack (`docker-compose.yml`) runs PostgreSQL 19 with two databases (`wyrmwire_accounts` and `wyrmwire_world`), the account service, and a world server. Its password is for local development only.
+- The dependency audit uses cargo-deny with `deny.toml`, in CI and through `cargo make deny`.
 
 ## Design
 

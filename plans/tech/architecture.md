@@ -21,6 +21,7 @@ Design: [docs/tech/architecture.md](../../docs/tech/architecture.md)
 - Decided the account service also provides a world directory, version checks, and a friends list.
 - Decided a visited map drops back to coarse once activity settles after the last visitor leaves.
 - Deferred the coarse update rate to prototyping (as a server setting).
+- Set up the workspace with the by-role layout (world-server, account-service, client, shared).
 
 ## Next
 
@@ -34,3 +35,4 @@ Design: [docs/tech/architecture.md](../../docs/tech/architecture.md)
 - 2026-12-02: Answered coarse update, catch-up, visiting offline colonies, tutorial storage, and account service features.
 - 2026-12-02: Answered when a visited map drops back to coarse; deferred the coarse update rate.
 - 2026-12-02: Client topic changed full detail to the viewed map only; updated this doc.
+- 2026-12-03: Set up the Cargo workspace and Godot project in the by-role layout; updated the repo layout in the doc.

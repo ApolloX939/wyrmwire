@@ -7,7 +7,8 @@ Plan: [plans/tech/client.md](../../plans/tech/client.md)
 ## Decided
 
 - Godot with Rust.
-- Uses the latest stable Godot 4 release when work starts, with gdext (godot-rust's GDExtension binding). The exact versions get checked and pinned at setup.
+- Uses Godot 4.7.2 (pinned in `client/godot/GODOT_VERSION`) with gdext, the `godot` crate 0.5.6 built against the Godot 4.7 API (`api-4-7` feature).
+- The Rust extension is `client/extension` (crate `wyrmwire-client`); the Godot project is `client/godot`, which loads it through `wyrmwire.gdextension`.
 - Rust handles networking, prediction, and anything that touches the simulation, through the shared simulation crate ([architecture](architecture.md)). GDScript handles menus, UI glue, and quick scene scripts.
 - Supported platforms: Windows and Linux.
 - The game is 2D top-down, as in RimWorld.
@@ -21,9 +22,9 @@ Plan: [plans/tech/client.md](../../plans/tech/client.md)
 ## Design
 
 ```
-Godot project (godot/)
-  scenes, UI, menus ............ GDScript
-  GDExtension (crates/client) .. Rust (gdext)
+Godot project (client/godot/)
+  scenes, UI, menus ............... GDScript
+  GDExtension (client/extension) .. Rust (gdext)
      networking (protocol crate)
      prediction (sim crate, bevy_ecs)
      embedded server for the tutorial

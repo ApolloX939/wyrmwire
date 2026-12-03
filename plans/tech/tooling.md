@@ -18,6 +18,8 @@ Design: [docs/tech/tooling.md](../../docs/tech/tooling.md)
 - Decided on cargo-make as the task runner.
 - Rewrote the Design summary.
 - Added the pre-commit hook (`.githooks/pre-commit`) with a cSpell check of staged files, and `.vscode/settings.json` with US English and the project word list.
+- Pinned Rust 1.100.1 and Godot 4.7.2.
+- Added cargo-make tasks, the docker-compose dev stack (PostgreSQL 19), fmt and clippy in the pre-commit hook, the CI workflow, and cargo-deny.
 
 ## Next
 
@@ -30,3 +32,4 @@ Design: [docs/tech/tooling.md](../../docs/tech/tooling.md)
 - 2026-12-02: Answered CI service, CI checks, testing approach, server distribution, client distribution (deferred), and local tooling. Wrote the summary.
 - 2026-12-02: Answered CI OSes, pre-commit setup, version pinning, and task runner.
 - 2026-12-02: Added the pre-commit spell check and the workspace cSpell settings.
+- 2026-12-03: Set up the toolchain pin, cargo-make tasks, dev stack, CI workflow, and dependency audit.

@@ -1,0 +1,49 @@
+# Local dev stack: PostgreSQL, the account service, and a world server.
+# Start: docker compose up --build    Stop: docker compose down
+# The password below is for local development only.
+name: wyrmwire-dev
+
+services:
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: wyrmwire
+      POSTGRES_PASSWORD: wyrmwire-dev
+      POSTGRES_DB: wyrmwire_accounts
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./dev/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wyrmwire -d wyrmwire_accounts"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  account-service:
+    build:
+      context: .
+      dockerfile: account-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://wyrmwire:wyrmwire-dev@postgres:5432/wyrmwire_accounts
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_signal: SIGINT
+
+  world-server:
+    build:
+      context: .
+      dockerfile: world-server/Dockerfile
+    environment:
+      DATABASE_URL: postgres://wyrmwire:wyrmwire-dev@postgres:5432/wyrmwire_world
+    depends_on:
+      postgres:
+        condition: service_healthy
+      account-service:
+        condition: service_started
+    stop_signal: SIGINT
+
+volumes:
+  postgres-data:

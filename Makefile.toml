@@ -1,0 +1,104 @@
+# Task runner: cargo-make (cargo install --locked cargo-make)
+# Run a task with: cargo make <task>
+#
+# Godot tasks use the GODOT environment variable, the path to the Godot
+# executable (default: "godot" on the PATH).
+
+[config]
+default_to_workspace = false
+skip_core_tasks = true
+
+[env]
+GODOT = { value = "godot", condition = { env_not_set = ["GODOT"] } }
+
+# --- Rust ------------------------------------------------------------------
+
+[tasks.fmt-check]
+description = "Check Rust formatting."
+command = "cargo"
+args = ["fmt", "--all", "--check"]
+
+[tasks.lint]
+description = "Run clippy, treating warnings as errors."
+command = "cargo"
+args = ["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]
+
+[tasks.test-rust]
+description = "Run the Rust tests."
+command = "cargo"
+args = ["test", "--workspace"]
+
+[tasks.deny]
+description = "Check dependencies for security advisories and licenses."
+command = "cargo"
+args = ["deny", "check"]
+
+[tasks.run-world]
+description = "Run the world server."
+command = "cargo"
+args = ["run", "-p", "wyrmwire-world-server"]
+
+[tasks.run-account]
+description = "Run the account service."
+command = "cargo"
+args = ["run", "-p", "wyrmwire-account-service"]
+
+# --- Godot client ----------------------------------------------------------
+
+[tasks.build-client]
+description = "Build the client's Rust extension (debug)."
+command = "cargo"
+args = ["build", "-p", "wyrmwire-client"]
+
+[tasks.godot-version-check]
+description = "Check the installed Godot matches client/godot/GODOT_VERSION."
+script_runner = "@duckscript"
+script = '''
+expected = readfile client/godot/GODOT_VERSION
+expected = trim ${expected}
+out = exec "${GODOT}" --version
+actual = trim ${out.stdout}
+ok = starts_with ${actual} "${expected}."
+if not ${ok}
+    echo "Godot version mismatch: expected ${expected}, found ${actual}"
+    echo "Set GODOT to the path of Godot ${expected}."
+    exit 1
+end
+echo "Godot ${actual} matches ${expected}"
+'''
+
+[tasks.godot-import]
+description = "Import the Godot project in headless mode (refreshes its cache)."
+dependencies = ["build-client", "godot-version-check"]
+command = "${GODOT}"
+args = ["--headless", "--path", "client/godot", "--import"]
+
+[tasks.godot-smoke]
+description = "Check that Godot loads the Rust extension."
+dependencies = ["godot-import"]
+command = "${GODOT}"
+args = ["--headless", "--path", "client/godot", "--script", "res://tests/smoke_test.gd"]
+
+[tasks.run-client]
+description = "Build the extension and open the Godot project's main scene."
+dependencies = ["build-client", "godot-version-check"]
+command = "${GODOT}"
+args = ["--path", "client/godot"]
+
+# --- Everything --------------------------------------------------------------
+
+[tasks.test-all]
+description = "Format check, clippy, Rust tests, and the Godot smoke test."
+dependencies = ["fmt-check", "lint", "test-rust", "godot-smoke"]
+
+# --- Dev stack ---------------------------------------------------------------
+
+[tasks.dev-up]
+description = "Start PostgreSQL, the account service, and a world server in Docker."
+command = "docker"
+args = ["compose", "up", "--build"]
+
+[tasks.dev-down]
+description = "Stop the Docker dev stack."
+command = "docker"
+args = ["compose", "down"]
