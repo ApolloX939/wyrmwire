@@ -1,0 +1,11 @@
+[package]
+name = "wyrmwire-account-service"
+description = "Wyrmwire account service: accounts, codexes, world directory, and friends."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tokio.workspace = true
+wyrmwire-protocol.workspace = true

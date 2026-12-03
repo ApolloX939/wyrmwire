@@ -3,6 +3,8 @@ resolver = "3"
 members = [
     "shared/sim",
     "shared/protocol",
+    "world-server",
+    "account-service",
 ]
 
 [workspace.package]
@@ -10,3 +12,8 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
+
+[workspace.dependencies]
+wyrmwire-sim = { path = "shared/sim" }
+wyrmwire-protocol = { path = "shared/protocol" }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal"] }
