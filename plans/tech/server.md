@@ -32,7 +32,6 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - Run maps on the rayon pool in the world server.
 - Check command contents (such as terrain ids) before they reach the sim, once commands come from the network.
 - Make long pathfinding cheaper: a long path on a 250x250 map takes about 14 ms and an unreachable target on 400x400 about 47 ms, against a 16.7 ms tick at 3x.
-- Decide where starting colonists may spawn (they can start in shallow water now).
 
 ## Log
 

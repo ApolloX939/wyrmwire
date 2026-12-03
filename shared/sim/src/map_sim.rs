@@ -6,7 +6,7 @@ use bevy_ecs::prelude::*;
 pub use crate::colonist::ColonistId;
 use crate::colonist::{BASE_TICKS_PER_TILE, MapPathfinder, Name, Position, Walker, walk};
 use crate::map::{TileMap, TilePos};
-use crate::path::Pathfinder;
+use crate::path::{Pathfinder, nearest_tile};
 use crate::rng::SimRng;
 use crate::terrain::{TerrainDefs, TerrainId};
 
@@ -40,6 +40,10 @@ pub struct ColonistView {
     pub step_need: u32,
 }
 
+/// The map's terrain types.
+#[derive(Resource, Debug, Clone)]
+struct MapTerrain(TerrainDefs);
+
 /// The next colonist id to hand out.
 #[derive(Resource, Debug, Default)]
 struct NextColonistId(u32);
@@ -69,6 +73,7 @@ impl MapSim {
         let mut world = World::new();
         world.insert_resource(map);
         world.insert_resource(MapPathfinder(Pathfinder::new(&defs)));
+        world.insert_resource(MapTerrain(defs));
         world.insert_resource(NextColonistId::default());
         world.insert_resource(Tick(0));
         world.insert_resource(MapRng(SimRng::stream(world_seed, map_stream)));
@@ -124,8 +129,8 @@ impl MapSim {
         Some(id)
     }
 
-    /// Adds `count` colonists with distinct placeholder names, around the
-    /// map's center.
+    /// Adds `count` colonists with distinct placeholder names, on dry,
+    /// passable ground around the map's center.
     pub fn spawn_starting_colonists(&mut self, count: usize) -> Vec<ColonistId> {
         let mut names: Vec<String> = ron::from_str(NAMES).expect("built-in names are valid");
         // Shuffle with the map's random numbers (Fisher-Yates).
@@ -141,9 +146,20 @@ impl MapSim {
             .filter_map(|i| {
                 let (dx, dy) = OFFSETS[i % OFFSETS.len()];
                 let name = &names[i % names.len()];
-                self.spawn_colonist(name, TilePos::new(center.x + dx, center.y + dy))
+                let spot = self.nearest_dry(TilePos::new(center.x + dx, center.y + dy))?;
+                self.spawn_colonist(name, spot)
             })
             .collect()
+    }
+
+    /// The passable, non-water tile nearest to `pos`.
+    fn nearest_dry(&self, pos: TilePos) -> Option<TilePos> {
+        let map = self.map();
+        let defs = &self.world.resource::<MapTerrain>().0;
+        let pathfinder = &self.world.resource::<MapPathfinder>().0;
+        nearest_tile(map, pos, |tile| {
+            pathfinder.passable(map, tile) && map.terrain(tile).is_some_and(|t| !defs.get(t).water)
+        })
     }
 
     /// All colonists, by id.
@@ -464,6 +480,28 @@ mod tests {
         sim.submit(move_to(ColonistId(99), 1, 1));
         sim.step();
         assert_eq!(sim.tick(), 1);
+    }
+
+    #[test]
+    fn starting_colonists_stand_on_dry_ground() {
+        let mut sim = sim();
+        let shallow = TerrainDefs::builtin().id_of("shallow_water").unwrap();
+        for y in 17..=23 {
+            for x in 17..=23 {
+                sim.submit(set(x, y, shallow));
+            }
+        }
+        sim.step();
+        sim.spawn_starting_colonists(3);
+        for colonist in sim.colonists() {
+            assert_ne!(
+                sim.map().terrain(colonist.pos),
+                Some(shallow),
+                "{} is in the water at {:?}",
+                colonist.name,
+                colonist.pos
+            );
+        }
     }
 
     #[test]

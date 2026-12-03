@@ -199,23 +199,37 @@ impl Pathfinder {
         }
     }
 
-    /// The passable tile nearest to `pos` (by walking distance on open
-    /// ground), or `None` if nothing on the map is passable.
+    /// The passable tile nearest to `pos`, or `None` if nothing on the map
+    /// is passable.
     pub fn nearest_passable(&self, map: &TileMap, pos: TilePos) -> Option<TilePos> {
-        let mut best: Option<(u64, i32, i32)> = None;
-        for y in 0..map.height() as i32 {
-            for x in 0..map.width() as i32 {
-                let tile = TilePos::new(x, y);
-                if self.passable(map, tile) {
-                    let key = (self.estimate(tile, pos), y, x);
-                    if best.is_none_or(|b| key < b) {
-                        best = Some(key);
-                    }
+        nearest_tile(map, pos, |tile| self.passable(map, tile))
+    }
+}
+
+/// The tile nearest to `pos` (by walking distance on open ground) that
+/// `keep` accepts, or `None`. Ties go to the lowest row, then column.
+pub fn nearest_tile(
+    map: &TileMap,
+    pos: TilePos,
+    keep: impl Fn(TilePos) -> bool,
+) -> Option<TilePos> {
+    let mut best: Option<(u64, i32, i32)> = None;
+    for y in 0..map.height() as i32 {
+        for x in 0..map.width() as i32 {
+            let tile = TilePos::new(x, y);
+            if keep(tile) {
+                let dx = u64::from(x.abs_diff(pos.x));
+                let dy = u64::from(y.abs_diff(pos.y));
+                let (low, high) = (dx.min(dy), dx.max(dy));
+                let distance = low * u64::from(DIAGONAL) + (high - low) * u64::from(STRAIGHT);
+                let key = (distance, y, x);
+                if best.is_none_or(|b| key < b) {
+                    best = Some(key);
                 }
             }
         }
-        best.map(|(_, y, x)| TilePos::new(x, y))
     }
+    best.map(|(_, y, x)| TilePos::new(x, y))
 }
 
 #[cfg(test)]

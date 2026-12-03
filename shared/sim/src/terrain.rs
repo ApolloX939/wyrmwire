@@ -29,6 +29,9 @@ pub struct TerrainDef {
     /// Percent, 100 = normal soil.
     pub fertility: u16,
     pub color: Rgb,
+    /// Water: colonists don't start in it.
+    #[serde(default)]
+    pub water: bool,
 }
 
 /// All terrain types.
@@ -157,6 +160,24 @@ mod tests {
             TerrainDefs::from_ron("[("),
             Err(DataError::Parse(_))
         ));
+    }
+
+    #[test]
+    fn water_is_flagged_and_defaults_to_false() {
+        let defs = TerrainDefs::from_ron(TWO).unwrap();
+        assert!(!defs.get(defs.id_of("soil").unwrap()).water);
+        let wet = r#"[(id: "lake", name: "Lake", passable: false, path_cost: 0, fertility: 0, color: (0, 0, 0), water: true)]"#;
+        let defs = TerrainDefs::from_ron(wet).unwrap();
+        assert!(defs.get(TerrainId(0)).water);
+        let builtin = TerrainDefs::builtin();
+        for (id, water) in [
+            ("shallow_water", true),
+            ("deep_water", true),
+            ("sand", false),
+            ("rock", false),
+        ] {
+            assert_eq!(builtin.get(builtin.id_of(id).unwrap()).water, water, "{id}");
+        }
     }
 
     #[test]

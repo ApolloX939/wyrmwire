@@ -4,6 +4,8 @@
 // path_cost: movement cost, 100 = normal; ignored when passable is false.
 // fertility: percent, 100 = normal soil.
 // color: (red, green, blue), how the client draws it until there's art.
+// water: true for water (optional, default false). Colonists don't start
+// in water.
 //
 // The numbers are placeholders until balancing.
 [
@@ -11,6 +13,6 @@
     (id: "grass", name: "Grass", passable: true, path_cost: 100, fertility: 100, color: (90, 140, 60)),
     (id: "sand", name: "Sand", passable: true, path_cost: 130, fertility: 10, color: (215, 195, 140)),
     (id: "rock", name: "Rock", passable: true, path_cost: 100, fertility: 0, color: (130, 130, 130)),
-    (id: "shallow_water", name: "Shallow water", passable: true, path_cost: 300, fertility: 0, color: (80, 130, 200)),
-    (id: "deep_water", name: "Deep water", passable: false, path_cost: 0, fertility: 0, color: (30, 60, 140)),
+    (id: "shallow_water", name: "Shallow water", passable: true, path_cost: 300, fertility: 0, color: (80, 130, 200), water: true),
+    (id: "deep_water", name: "Deep water", passable: false, path_cost: 0, fertility: 0, color: (30, 60, 140), water: true),
 ]
