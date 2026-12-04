@@ -6,6 +6,7 @@
     "addrs",
     "allocvec",
     "autowrap",
+    "bytea",
     "cdylib",
     "ceili",
     "chacha",

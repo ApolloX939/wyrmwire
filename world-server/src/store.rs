@@ -2,11 +2,15 @@
 //! other state), one row per chunk, and one row per colonist. A save
 //! writes only what changed, all at once.
 
+mod postgres;
+
 use std::sync::Mutex;
 
 use thiserror::Error;
 use wyrmwire_sim::map::ChunkPos;
 use wyrmwire_sim::save::MapSave;
+
+pub use postgres::PgStore;
 
 /// A saved world.
 #[derive(Debug, Clone, PartialEq, Eq)]

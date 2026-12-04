@@ -3206,6 +3206,7 @@ dependencies = [
  "ed25519-dalek",
  "rayon",
  "serde",
+ "sqlx",
  "thiserror",
  "tokio",
  "toml",

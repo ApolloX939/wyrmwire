@@ -16,6 +16,7 @@ wyrmwire-protocol.workspace = true
 wyrmwire-transport.workspace = true
 tokio = { workspace = true, features = ["sync", "time", "macros"] }
 ed25519-dalek = "3.0.0"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros"] }
 
 [dev-dependencies]
 criterion = "0.8.2"
