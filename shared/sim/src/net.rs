@@ -207,7 +207,7 @@ impl MapSim {
     }
 }
 
-fn wire_chunk(map: &TileMap, pos: ChunkPos) -> WireChunk {
+pub(crate) fn wire_chunk(map: &TileMap, pos: ChunkPos) -> WireChunk {
     let chunk = map.chunk(pos).expect("chunk is on the map");
     let tiles: Vec<u16> = chunk.tiles().iter().map(|t| t.0).collect();
     WireChunk::from_tiles(pos.x, pos.y, &tiles)
@@ -251,7 +251,7 @@ impl TileMap {
 }
 
 /// Checks and unpacks a chunk for a map `wide` by `high` chunks.
-fn decode_chunk(
+pub(crate) fn decode_chunk(
     wide: u32,
     high: u32,
     chunk: &WireChunk,

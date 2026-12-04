@@ -5,6 +5,8 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::map::{TileMap, TilePos};
 use crate::terrain::{TerrainDefs, TerrainId};
 
@@ -60,7 +62,82 @@ pub struct Search {
     best: (u64, u64, u32),
 }
 
+/// A search as saved: only the tiles it has reached, since most of a big
+/// map's are untouched.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchRecord {
+    start: TilePos,
+    target: TilePos,
+    width: u32,
+    height: u32,
+    /// Reached tiles: index, cost, where from ([`NONE`] for the start),
+    /// and whether explored.
+    reached: Vec<(u32, u64, u32, bool)>,
+    /// The open list, smallest first.
+    open: Vec<(u64, u64, u32)>,
+    best: (u64, u64, u32),
+}
+
 impl Search {
+    /// The search, to save.
+    pub fn record(&self) -> SearchRecord {
+        let reached = (0..self.cost.len())
+            .filter(|&i| self.cost[i] != u64::MAX || self.came_from[i] != NONE || self.done[i])
+            .map(|i| (i as u32, self.cost[i], self.came_from[i], self.done[i]))
+            .collect();
+        let mut open: Vec<(u64, u64, u32)> = self.open.iter().map(|entry| entry.0).collect();
+        open.sort_unstable();
+        SearchRecord {
+            start: self.start,
+            target: self.target,
+            width: self.width,
+            height: self.height,
+            reached,
+            open,
+            best: self.best,
+        }
+    }
+
+    /// A saved search, on a map `width` by `height`. `None` if the record
+    /// doesn't fit that map.
+    pub fn from_record(record: SearchRecord, width: u32, height: u32) -> Option<Self> {
+        if (record.width, record.height) != (width, height) {
+            return None;
+        }
+        let count = width as usize * height as usize;
+        let fits = |i: u32| (i as usize) < count;
+        let on_map =
+            |t: TilePos| t.x >= 0 && t.y >= 0 && (t.x as u32) < width && (t.y as u32) < height;
+        if !on_map(record.start)
+            || !fits(record.best.2)
+            || record.open.iter().any(|entry| !fits(entry.2))
+            || record
+                .reached
+                .iter()
+                .any(|&(i, _, from, _)| !fits(i) || (from != NONE && !fits(from)))
+        {
+            return None;
+        }
+        let mut search = Self {
+            start: record.start,
+            target: record.target,
+            width,
+            height,
+            cost: vec![u64::MAX; count],
+            came_from: vec![NONE; count],
+            done: vec![false; count],
+            open: record.open.into_iter().map(Reverse).collect(),
+            best: record.best,
+        };
+        for (i, cost, from, done) in record.reached {
+            let i = i as usize;
+            search.cost[i] = cost;
+            search.came_from[i] = from;
+            search.done[i] = done;
+        }
+        Some(search)
+    }
+
     pub fn start(&self) -> TilePos {
         self.start
     }

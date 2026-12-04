@@ -6,9 +6,11 @@
 
 use rand::Rng;
 use rand_pcg::Pcg64Mcg;
+use serde::{Deserialize, Serialize};
 
-/// A seeded random number generator for the sim.
-#[derive(Debug, Clone)]
+/// A seeded random number generator for the sim. Saved with the map, so a
+/// loaded map continues the same numbers.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SimRng {
     inner: Pcg64Mcg,
 }

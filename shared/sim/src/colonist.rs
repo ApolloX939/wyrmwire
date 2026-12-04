@@ -11,6 +11,7 @@
 use std::collections::VecDeque;
 
 use bevy_ecs::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::map::{TileMap, TilePos};
 use crate::path::{Pathfinder, Search};
@@ -27,7 +28,9 @@ pub const BASE_TICKS_PER_TILE: u32 = 10;
 pub const PATH_BUDGET: u32 = 5_000;
 
 /// A colonist's stable id, used in commands and network messages.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Component, Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
 pub struct ColonistId(pub u32);
 
 #[derive(Component, Debug, Clone)]

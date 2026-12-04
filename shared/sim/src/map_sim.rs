@@ -18,7 +18,7 @@ use crate::terrain::{TerrainDefs, TerrainId};
 const NAMES: &str = include_str!("../../data/names.ron");
 
 /// Something a player (or the server) asks the map to do.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Command {
     /// Changes a tile's terrain. For tests and debugging until building
     /// exists. Ignored off the map.
@@ -49,11 +49,11 @@ pub struct ColonistView {
 
 /// The map's terrain types.
 #[derive(Resource, Debug, Clone)]
-struct MapTerrain(TerrainDefs);
+pub(crate) struct MapTerrain(pub(crate) TerrainDefs);
 
 /// The next colonist id to hand out.
 #[derive(Resource, Debug, Default)]
-struct NextColonistId(u32);
+pub(crate) struct NextColonistId(pub(crate) u32);
 
 /// Ticks run so far.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -65,7 +65,7 @@ pub struct MapRng(pub SimRng);
 
 /// Commands waiting for the next tick, in the order they arrived.
 #[derive(Resource, Debug, Default)]
-struct PendingCommands(Vec<Command>);
+pub(crate) struct PendingCommands(pub(crate) Vec<Command>);
 
 /// One map's simulation.
 pub struct MapSim {

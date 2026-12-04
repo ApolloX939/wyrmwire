@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub use crate::data::DataError;
 
@@ -10,7 +10,7 @@ pub use crate::data::DataError;
 const BUILTIN: &str = include_str!("../../data/terrain.ron");
 
 /// A terrain type, as its position in the definitions list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct TerrainId(pub u16);
 
 /// A color, for drawing until there's art.

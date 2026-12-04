@@ -11,7 +11,7 @@ wyrmwire-protocol.workspace = true
 bevy_ecs = { version = "0.20.1", default-features = false, features = ["std"] }
 noise = "0.9.0"
 rand = "0.10.4"
-rand_pcg = "0.10.3"
+rand_pcg = { version = "0.10.3", features = ["serde"] }
 ron = "0.12.3"
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.21"

@@ -1,7 +1,9 @@
 //! The tile map: terrain per tile, stored in 32x32 chunks so saves and
-//! network updates can send only the chunks that changed.
+//! network updates can send only the chunks that changed. Each keeps its
+//! own record of changes.
 
 use bevy_ecs::resource::Resource;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::terrain::TerrainId;
@@ -12,7 +14,7 @@ pub(crate) const CHUNK_TILES: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
 
 /// A tile's position on the map. Signed, so neighbors of edge tiles can be
 /// computed and then checked with [`TileMap::contains`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct TilePos {
     pub x: i32,
     pub y: i32,
@@ -84,7 +86,10 @@ pub struct TileMap {
     chunks_high: u32,
     /// Row by row.
     chunks: Vec<Chunk>,
+    /// Changed since the last network update.
     changed: Vec<bool>,
+    /// Changed since the last save. A new map is all unsaved.
+    unsaved: Vec<bool>,
 }
 
 impl TileMap {
@@ -99,6 +104,7 @@ impl TileMap {
             chunks_high,
             chunks: vec![Chunk::filled(fill); count],
             changed: vec![false; count],
+            unsaved: vec![true; count],
         })
     }
 
@@ -146,6 +152,7 @@ impl TileMap {
         if *tile != terrain {
             *tile = terrain;
             self.changed[chunk] = true;
+            self.unsaved[chunk] = true;
         }
         true
     }
@@ -171,22 +178,26 @@ impl TileMap {
         if **chunk != tiles {
             **chunk = tiles;
             self.changed[index] = true;
+            self.unsaved[index] = true;
         }
     }
 
-    /// The chunks changed since the last call, row by row.
+    /// The chunks changed since the last call, row by row, for network
+    /// updates.
     pub fn take_changed_chunks(&mut self) -> Vec<ChunkPos> {
-        let mut changed = Vec::new();
-        for (index, flag) in self.changed.iter_mut().enumerate() {
-            if std::mem::take(flag) {
-                let index = index as u32;
-                changed.push(ChunkPos {
-                    x: index % self.chunks_wide,
-                    y: index / self.chunks_wide,
-                });
-            }
-        }
-        changed
+        take_flagged(&mut self.changed, self.chunks_wide)
+    }
+
+    /// The chunks changed since the last call (every chunk the first
+    /// time), row by row, for saves.
+    pub fn take_unsaved_chunks(&mut self) -> Vec<ChunkPos> {
+        take_flagged(&mut self.unsaved, self.chunks_wide)
+    }
+
+    /// Clears both records of changes, as for a map just loaded.
+    pub(crate) fn forget_changes(&mut self) {
+        self.changed.fill(false);
+        self.unsaved.fill(false);
     }
 
     fn chunk_index(&self, pos: ChunkPos) -> usize {
@@ -202,6 +213,21 @@ impl TileMap {
         let chunk = self.chunk_index(pos.chunk());
         Some((chunk, local_index(x % CHUNK_SIZE, y % CHUNK_SIZE)))
     }
+}
+
+/// The flagged chunks, row by row, clearing the flags.
+fn take_flagged(flags: &mut [bool], chunks_wide: u32) -> Vec<ChunkPos> {
+    let mut found = Vec::new();
+    for (index, flag) in flags.iter_mut().enumerate() {
+        if std::mem::take(flag) {
+            let index = index as u32;
+            found.push(ChunkPos {
+                x: index % chunks_wide,
+                y: index / chunks_wide,
+            });
+        }
+    }
+    found
 }
 
 #[cfg(test)]
