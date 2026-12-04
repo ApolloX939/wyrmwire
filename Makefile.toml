@@ -35,9 +35,9 @@ command = "cargo"
 args = ["test", "--workspace", "--", "--include-ignored"]
 
 [tasks.bench]
-description = "Run the sim, transport, world server and account service benchmarks. Reports are in target/criterion/."
+description = "Run the sim, transport, world server, account service, and client benchmarks. Reports are in target/criterion/."
 command = "cargo"
-args = ["bench", "-p", "wyrmwire-sim", "-p", "wyrmwire-transport", "-p", "wyrmwire-world-server", "-p", "wyrmwire-account-service"]
+args = ["bench", "-p", "wyrmwire-sim", "-p", "wyrmwire-transport", "-p", "wyrmwire-world-server", "-p", "wyrmwire-account-service", "-p", "wyrmwire-client"]
 
 [tasks.deny]
 description = "Check dependencies for security advisories and licenses."

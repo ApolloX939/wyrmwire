@@ -3145,6 +3145,7 @@ dependencies = [
 name = "wyrmwire-client"
 version = "0.1.0"
 dependencies = [
+ "criterion",
  "ed25519-dalek",
  "godot",
  "serde",
