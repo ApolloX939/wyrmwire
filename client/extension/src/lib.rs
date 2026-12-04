@@ -5,6 +5,7 @@ pub mod connection;
 pub mod describe;
 pub mod driver;
 mod map_view;
+pub mod net_client;
 pub mod world_state;
 
 use godot::prelude::*;

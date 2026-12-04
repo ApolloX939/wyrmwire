@@ -16,6 +16,8 @@ func _initialize() -> void:
 		return
 	if not _check_map_view():
 		return
+	if not _check_net_client():
+		return
 	print("SMOKE TEST PASSED: ", info.banner())
 	quit(0)
 
@@ -87,6 +89,33 @@ func _check_colonists(view: Node2D) -> bool:
 	if view.speed() != 2:
 		_fail("expected speed 2, got %s" % view.speed())
 		return false
+	return true
+
+
+# The network node reads client.toml and offers its worlds. Nothing here
+# needs a server, so nothing is sent.
+func _check_net_client() -> bool:
+	if not ClassDB.class_exists("NetClient"):
+		_fail("class NetClient not found")
+		return false
+	var net: Node = ClassDB.instantiate("NetClient")
+	root.add_child(net)
+	if net.setup_problem() != "":
+		_fail("NetClient couldn't start: %s" % net.setup_problem())
+		return false
+	if net.world_names() != PackedStringArray(["Dev world"]):
+		_fail("expected the dev world from client.toml, got %s" % net.world_names())
+		return false
+	if net.username() != "" or net.in_world():
+		_fail("a new NetClient should be logged out and in no world")
+		return false
+	var said: Array[String] = []
+	net.left.connect(func(text: String) -> void: said.append(text))
+	net.join(5)
+	if said != ["There's no world 5."]:
+		_fail("joining a missing world should say so, said %s" % [said])
+		return false
+	net.free()
 	return true
 
 
