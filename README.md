@@ -23,8 +23,9 @@ git config core.hooksPath .githooks   # once per clone: format, lint, and spell 
 export GODOT=/path/to/godot           # the Godot 4.7.2 executable
 
 cargo make test-all     # fmt, clippy, Rust tests, Godot smoke test
-cargo make run-client   # open the Godot project
+cargo make run-client   # open the game: log in, or try the offline sandbox
 cargo make dev-up       # PostgreSQL, account service, and world server in Docker
+cargo make godot-online # with the services running: play the dev world headless
 ```
 
 The project uses US English.

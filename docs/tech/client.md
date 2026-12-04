@@ -32,6 +32,9 @@ Plan: [plans/tech/client.md](../../plans/tech/client.md)
 - If a world refuses the player or the connection drops, the client shows why and goes back to the world list. A ticket refused as expired is fetched again and retried once.
 - Online, the pause and speed keys do nothing; the world's speed comes from the server's config until host admin tools exist.
 - The last username is remembered in the user folder; passwords never are.
+- The `NetClient` node (Rust) is the autoload `Net`, so the connection lasts across screens. It reads `client.toml`, makes the device key file (`user://device.key`) and the sockets on the first request, polls the connection each frame, and turns its events into signals. Signals carry the text to show; that text (for refusals, lockouts, and dropped connections) is written in Rust, where it's unit tested.
+- `MapView` draws either a local map (the sandbox) or the world a `NetClient` is in (`follow`). Online, it keeps one sprite per chunk and redraws only the chunks a tick update changed, and sends move orders to the server.
+- The scenes are `menu.tscn` (login, recovery codes, and the world list), `world.tscn` (the online map and its bar), and `sandbox.tscn`. The game opens on the menu. Being logged out (for example, by a login on another device) goes back to the login screen.
 - The dev setup uses checked-in, dev-only keys (`dev/keys/`), so `res://client.toml` works with the dev services out of the box and the dev world checks real tickets.
 - Accessibility settings planned from the start: UI scale, colorblind modes (and never relying on color alone), and key rebinding for every action.
 
@@ -39,11 +42,15 @@ Plan: [plans/tech/client.md](../../plans/tech/client.md)
 
 ```
 Godot project (client/godot/)
-  scenes, UI, menus ............... GDScript
+  menu, world, sandbox scenes ..... GDScript
   GDExtension (client/extension) .. Rust (gdext)
-     networking (protocol crate)
-     prediction (sim crate, bevy_ecs)
-     embedded server for the tutorial
+     NetClient node (autoload Net)
+       Driver: non-blocking UDP, polled each frame
+         Connection: account and world links, sans-IO
+           WorldState: the server's map, changed chunks
+     MapView node: draws local or online maps
+     prediction (sim crate, bevy_ecs), later
+     embedded server for the tutorial, later
 ```
 
 The client is a Godot 4 game with a Rust core. The Rust extension connects to the world server, runs the shared simulation locally to predict what happens next, and hands Godot what to draw. Godot scenes and GDScript build the screens around it: menus, the HUD, the codex, and admin tools. Players look down on a clean, illustrated 2D world and switch between the world map and their colony and outposts. The same client starts an embedded server for the tutorial.

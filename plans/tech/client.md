@@ -26,11 +26,12 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 
 - Decided how the client connects: login to playing in one milestone, client.toml in the user folder then the project, one device key, the network polled on Godot's frame, back to the world list on a refusal or drop, speed keys off online, and checked-in dev keys.
 - Added client.toml and the dev keys; the dev world now checks real tickets.
+- Built connecting and playing online: the sans-IO `Connection` and the UDP `Driver`, the client's copy of the world (`WorldState`), the `NetClient` node, `MapView`'s online mode, and the menu, world, and sandbox screens. Tests: Rust unit tests, in-process end-to-end tests against the real services, the headless smoke test, a headless online test against the dev services (`cargo make godot-online`), and benchmarks.
 
 ## Next
 
 - Review the decisions and summary.
-- Connecting to the services and playing online (in progress).
+- Prediction, so the online map moves smoothly between ticks.
 
 ## Log
 
@@ -41,3 +42,4 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - 2026-12-03: Answered map drawing questions; built the map view, camera, and dev panel.
 - 2026-12-03: Answered colonist control questions; built colonist drawing, selection, orders, and speed keys.
 - 2026-12-03: Answered how the client connects; added client.toml and the dev keys.
+- 2026-12-03: Built connecting and playing online, with the menu and world screens.
