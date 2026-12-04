@@ -3,12 +3,17 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+use ed25519_dalek::VerifyingKey;
 use serde::Deserialize;
 use thiserror::Error;
 use wyrmwire_sim::speed::GameSpeed;
+use wyrmwire_transport::noise::parse_hex32;
 
 /// Where the config file is looked for when `--config` isn't given.
 pub const DEFAULT_PATH: &str = "world-server.toml";
+
+/// Stands in for the account service's key in [`EXAMPLE`].
+pub const KEY_PLACEHOLDER: &str = "<the account service's ticket signing key>";
 
 /// A config file with every setting, shown when the file is missing.
 pub const EXAMPLE: &str = r#"# Address and UDP port to listen on.
@@ -18,7 +23,11 @@ key_file = "world-server.key"
 max_players = 16
 # Simulation threads. Leave out for one less than the CPU count.
 # sim_threads = 3
+# The key login tickets are signed with: the "Ticket signing key" the
+# account service prints at startup (64 hex digits).
+account_service_key = "<the account service's ticket signing key>"
 # For development only: accept players without checking their login ticket.
+# Then account_service_key isn't needed.
 dev_accept_any_ticket = false
 
 [world]
@@ -41,6 +50,13 @@ pub struct Config {
     pub max_players: u32,
     #[serde(default, rename = "sim_threads")]
     sim_threads_setting: Option<usize>,
+    #[serde(default, rename = "account_service_key")]
+    account_service_key_setting: Option<String>,
+    /// Filled in from `account_service_key_setting` by
+    /// [`Config::from_toml`]. Always there unless `dev_accept_any_ticket`
+    /// is on.
+    #[serde(skip)]
+    pub account_service_key: Option<VerifyingKey>,
     #[serde(default)]
     pub dev_accept_any_ticket: bool,
     pub world: WorldConfig,
@@ -152,6 +168,22 @@ impl Config {
         if config.sim_threads_setting == Some(0) {
             return invalid("sim_threads must be at least 1".to_owned());
         }
+        match &config.account_service_key_setting {
+            Some(hex) => match parse_hex32(hex).and_then(|b| VerifyingKey::from_bytes(&b).ok()) {
+                Some(key) => config.account_service_key = Some(key),
+                None => {
+                    return invalid(
+                        "account_service_key must be the account service's ticket signing key (64 hex digits)".to_owned(),
+                    );
+                }
+            },
+            None if !config.dev_accept_any_ticket => {
+                return invalid(
+                    "account_service_key is needed to check login tickets (or turn on dev_accept_any_ticket)".to_owned(),
+                );
+            }
+            None => {}
+        }
         let world = &mut config.world;
         if let Err(err) = wyrmwire_sim::map::TileMap::chunks_for(world.map_width, world.map_height)
         {
@@ -219,9 +251,20 @@ speed = 2
         assert_eq!(config.world.speed, GameSpeed::Fast);
     }
 
+    /// A ticket-signing public key, as the account service prints it.
+    fn service_key() -> String {
+        let key = ed25519_dalek::SigningKey::from_bytes(&[9; 32]).verifying_key();
+        wyrmwire_transport::noise::to_hex(&key.to_bytes())
+    }
+
+    /// A config with the given top-level settings and a seed.
+    fn with(settings: &str) -> Result<Config, ConfigError> {
+        Config::from_toml(&format!("{settings}\n[world]\nseed = 7\n"))
+    }
+
     #[test]
-    fn only_the_seed_is_required() {
-        let config = Config::from_toml("[world]\nseed = 7\n").unwrap();
+    fn only_the_seed_and_the_account_service_key_are_required() {
+        let config = with(&format!("account_service_key = \"{}\"", service_key())).unwrap();
         assert_eq!(config.bind, "0.0.0.0:9000".parse().unwrap());
         assert_eq!(config.key_file, PathBuf::from("world-server.key"));
         assert_eq!(config.max_players, 16);
@@ -235,15 +278,46 @@ speed = 2
         assert_eq!(config.sim_threads(), (cores - 1).max(1));
         assert!(matches!(Config::from_toml(""), Err(ConfigError::Parse(_))));
         assert!(matches!(
-            Config::from_toml("[world]\n"),
+            Config::from_toml("dev_accept_any_ticket = true\n[world]\n"),
             Err(ConfigError::Parse(_))
         ));
     }
 
     #[test]
-    fn the_example_is_a_valid_config() {
-        let config = Config::from_toml(EXAMPLE).unwrap();
+    fn the_example_is_a_valid_config_once_the_key_is_filled_in() {
+        let example = EXAMPLE.replace(KEY_PLACEHOLDER, &service_key());
+        let config = Config::from_toml(&example).unwrap();
         assert_eq!(config.bind, "0.0.0.0:9000".parse().unwrap());
+    }
+
+    #[test]
+    fn reads_the_account_service_key() {
+        let hex = service_key();
+        let config = with(&format!("account_service_key = \"{hex}\"")).unwrap();
+        let key = config.account_service_key.unwrap();
+        assert_eq!(wyrmwire_transport::noise::to_hex(&key.to_bytes()), hex);
+    }
+
+    #[test]
+    fn the_account_service_key_is_required_unless_any_ticket_is_accepted() {
+        assert!(matches!(with(""), Err(ConfigError::Invalid(_))));
+        let dev = with("dev_accept_any_ticket = true").unwrap();
+        assert!(dev.account_service_key.is_none());
+    }
+
+    #[test]
+    fn a_bad_account_service_key_is_refused() {
+        // The last is 64 hex digits but not a point on the curve.
+        let not_a_point = format!("{}80", "ff".repeat(31));
+        for bad in ["", "abc", &"zz".repeat(32), &not_a_point] {
+            assert!(
+                matches!(
+                    with(&format!("account_service_key = \"{bad}\"")),
+                    Err(ConfigError::Invalid(_))
+                ),
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]

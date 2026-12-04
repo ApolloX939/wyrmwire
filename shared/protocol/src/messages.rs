@@ -51,6 +51,15 @@ pub enum ServerMessage {
     MapSnapshot(MapSnapshot),
     /// What changed on that map in one tick.
     TickUpdate(TickUpdate),
+    /// The server is about to close the connection, and why.
+    Closing(CloseReason),
+}
+
+/// Why a server closed a connection that had joined.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CloseReason {
+    /// The same account joined again on another connection.
+    JoinedElsewhere,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

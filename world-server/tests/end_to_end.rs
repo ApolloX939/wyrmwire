@@ -3,11 +3,13 @@
 
 use std::time::Duration;
 
+use ed25519_dalek::{Signer, SigningKey};
 use tokio::sync::oneshot;
 use tokio::time::Instant;
+use wyrmwire_protocol::ticket::TICKET_LIFETIME_SECS;
 use wyrmwire_protocol::{
-    ClientMessage, Hello, MapSnapshot, PROTOCOL_VERSION, RejectReason, ServerMessage, TickUpdate,
-    Tile, WireCommand, decode, encode,
+    ClientMessage, CloseReason, Hello, MapSnapshot, PROTOCOL_VERSION, RejectReason, ServerMessage,
+    TickUpdate, TicketBody, Tile, WireCommand, decode, encode, ticket_bytes,
 };
 use wyrmwire_sim::map::{TileMap, TilePos};
 use wyrmwire_sim::map_sim::ColonistView;
@@ -17,6 +19,11 @@ use wyrmwire_world_server::config::Config;
 use wyrmwire_world_server::server::WorldServer;
 
 const WAIT: Duration = Duration::from_secs(5);
+
+/// Stands in for the account service's ticket-signing key.
+fn account_service() -> SigningKey {
+    SigningKey::from_bytes(&[9; 32])
+}
 
 /// A running server; stops when dropped.
 struct TestServer {
@@ -58,6 +65,13 @@ impl TestServer {
         Self::start("dev_accept_any_ticket = true").await
     }
 
+    /// A server that checks tickets from [`account_service`].
+    async fn checked() -> Self {
+        let key = account_service().verifying_key().to_bytes();
+        let hex = wyrmwire_transport::noise::to_hex(&key);
+        Self::start(&format!("account_service_key = \"{hex}\"")).await
+    }
+
     async fn stop(mut self) {
         let _ = self.stop.take().unwrap().send(());
         self.task.take().unwrap().await.unwrap();
@@ -67,6 +81,7 @@ impl TestServer {
 /// A player, with its own copy of the map built from what it's sent.
 struct Player {
     udp: UdpClient,
+    keys: Keypair,
     map: Option<TileMap>,
     colonists: Vec<ColonistView>,
     last_tick: Option<u64>,
@@ -75,9 +90,10 @@ struct Player {
 
 impl Player {
     async fn connect(server: &TestServer) -> Self {
+        let keys = Keypair::generate();
         let udp = UdpClient::connect(
             server.addr,
-            Keypair::generate(),
+            keys.clone(),
             server.key,
             TransportConfig::default(),
         )
@@ -85,6 +101,7 @@ impl Player {
         .unwrap();
         Self {
             udp,
+            keys,
             map: None,
             colonists: Vec::new(),
             last_tick: None,
@@ -97,10 +114,32 @@ impl Player {
     }
 
     fn hello(&mut self) {
+        self.hello_with(Vec::new());
+    }
+
+    fn hello_with(&mut self, ticket: Vec<u8>) {
         self.send(&ClientMessage::Hello(Hello {
             protocol_version: PROTOCOL_VERSION,
-            ticket: Vec::new(),
+            ticket,
         }));
+    }
+
+    /// A ticket from [`account_service`] for `account` on this connection,
+    /// to join the world server with key `world`.
+    fn ticket(&self, account: i64, world: PublicKey) -> Vec<u8> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let body = TicketBody {
+            account_id: account,
+            username: format!("player{account}"),
+            client_key: self.keys.public.0,
+            world_key: world.0,
+            issued_at: now,
+            expires_at: now + TICKET_LIFETIME_SECS,
+        };
+        ticket_bytes(&body, |bytes| account_service().sign(bytes).to_bytes())
     }
 
     fn command(&mut self, command: WireCommand) {
@@ -119,9 +158,14 @@ impl Player {
         None
     }
 
-    /// Joins: Hello, then Welcome and a snapshot.
+    /// Joins with the dev setting: Hello, then Welcome and a snapshot.
     async fn join(&mut self) -> MapSnapshot {
-        self.hello();
+        self.join_with(Vec::new()).await
+    }
+
+    /// Joins with a ticket.
+    async fn join_with(&mut self, ticket: Vec<u8>) -> MapSnapshot {
+        self.hello_with(ticket);
         let Some(ServerMessage::Welcome(welcome)) = self.next().await else {
             panic!("no welcome");
         };
@@ -301,14 +345,68 @@ async fn a_different_protocol_version_is_rejected_and_closed() {
 }
 
 #[tokio::test]
-async fn tickets_are_refused_without_the_dev_setting() {
-    let server = TestServer::start("").await;
+async fn a_player_with_a_ticket_joins() {
+    let server = TestServer::checked().await;
     let mut player = Player::connect(&server).await;
-    player.hello();
+    let ticket = player.ticket(5, server.key);
+    player.join_with(ticket).await;
+    player.follow(Duration::from_millis(200)).await;
+    assert!(!player.updates.is_empty());
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn players_without_a_good_ticket_are_rejected_and_closed() {
+    let server = TestServer::checked().await;
+    let mut player = Player::connect(&server).await;
+    let other = Player::connect(&server).await;
+    let not_ours = other.ticket(5, server.key);
+    let other_world = player.ticket(5, PublicKey([1; 32]));
+    for (ticket, reason) in [
+        (Vec::new(), RejectReason::BadTicket),
+        (not_ours, RejectReason::BadTicket),
+        (other_world, RejectReason::TicketForAnotherWorld),
+    ] {
+        player.hello_with(ticket);
+        assert_eq!(player.next().await, Some(ServerMessage::Rejected(reason)));
+    }
+    assert!(player.wait_closed().await);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn joining_again_closes_the_older_connection() {
+    let server = TestServer::checked().await;
+    let mut first = Player::connect(&server).await;
+    let ticket = first.ticket(5, server.key);
+    first.join_with(ticket).await;
+
+    let mut second = Player::connect(&server).await;
+    let ticket = second.ticket(5, server.key);
+    second.join_with(ticket).await;
+
+    // The first may get a few more tick updates before the notice.
+    let mut notice = None;
+    while let Some(message) = first.next().await {
+        if !matches!(message, ServerMessage::TickUpdate(_)) {
+            notice = Some(message);
+            break;
+        }
+    }
     assert_eq!(
-        player.next().await,
-        Some(ServerMessage::Rejected(RejectReason::BadTicket))
+        notice,
+        Some(ServerMessage::Closing(CloseReason::JoinedElsewhere))
     );
+    assert!(first.wait_closed().await);
+
+    // The second took the first's place, so it controls the map.
+    let terrain = other_terrain(second.terrain(2, 2));
+    second.command(WireCommand::SetTerrain {
+        tile: Tile { x: 2, y: 2 },
+        terrain,
+    });
+    second.follow(Duration::from_millis(400)).await;
+    assert_eq!(second.terrain(2, 2), TerrainId(terrain));
     server.stop().await;
 }
 

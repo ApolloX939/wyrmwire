@@ -3192,11 +3192,13 @@ name = "wyrmwire-world-server"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "ed25519-dalek",
  "rayon",
  "serde",
  "thiserror",
  "tokio",
  "toml",
+ "wyrmwire-account-service",
  "wyrmwire-protocol",
  "wyrmwire-sim",
  "wyrmwire-transport",
