@@ -2,6 +2,7 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use ed25519_dalek::VerifyingKey;
 use serde::Deserialize;
@@ -29,13 +30,25 @@ account_service_key = "<the account service's ticket signing key>"
 # For development only: accept players without checking their login ticket.
 # Then account_service_key isn't needed.
 dev_accept_any_ticket = false
+# How often the world is saved, in seconds. It's also saved on a clean stop.
+save_interval_secs = 60
 
+# The world's settings when it's first made. Once it's saved, the saved
+# world is used and these are ignored.
 [world]
 seed = 12345
 map_width = 250
 map_height = 250
 # 0 paused, 1 normal, 2 fast, 3 faster.
 speed = 1
+
+# Where the world is saved. Leave this section out to run in memory only:
+# then nothing is saved.
+[database]
+url = "postgres://USER:PASSWORD@localhost:5432/wyrmwire_world"
+# Seconds to keep retrying while the database isn't reachable at startup.
+connect_timeout_secs = 30
+max_connections = 4
 "#;
 
 /// The world server's settings.
@@ -59,7 +72,30 @@ pub struct Config {
     pub account_service_key: Option<VerifyingKey>,
     #[serde(default)]
     pub dev_accept_any_ticket: bool,
+    #[serde(default = "default_save_interval_secs")]
+    pub save_interval_secs: u64,
     pub world: WorldConfig,
+    /// Where the world is saved; `None` to keep it in memory only.
+    #[serde(default)]
+    pub database: Option<DatabaseConfig>,
+}
+
+/// How to reach PostgreSQL.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DatabaseConfig {
+    pub url: String,
+    #[serde(default = "default_connect_timeout_secs")]
+    pub connect_timeout_secs: u64,
+    #[serde(default = "default_max_connections")]
+    pub max_connections: u32,
+}
+
+impl DatabaseConfig {
+    /// How long to keep retrying while the database isn't reachable.
+    pub fn connect_timeout(&self) -> Duration {
+        Duration::from_secs(self.connect_timeout_secs)
+    }
 }
 
 /// The world's settings.
@@ -88,6 +124,18 @@ fn default_key_file() -> PathBuf {
 
 fn default_max_players() -> u32 {
     16
+}
+
+fn default_save_interval_secs() -> u64 {
+    60
+}
+
+fn default_connect_timeout_secs() -> u64 {
+    30
+}
+
+fn default_max_connections() -> u32 {
+    4
 }
 
 fn default_map_side() -> u32 {
@@ -121,6 +169,11 @@ impl Config {
             let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
             (cores - 1).max(1)
         })
+    }
+
+    /// How often the world is saved.
+    pub fn save_interval(&self) -> Duration {
+        Duration::from_secs(self.save_interval_secs)
     }
 }
 
@@ -167,6 +220,16 @@ impl Config {
         }
         if config.sim_threads_setting == Some(0) {
             return invalid("sim_threads must be at least 1".to_owned());
+        }
+        if config.save_interval_secs == 0 {
+            return invalid("save_interval_secs must be at least 1".to_owned());
+        }
+        if config
+            .database
+            .as_ref()
+            .is_some_and(|d| d.max_connections == 0)
+        {
+            return invalid("database.max_connections must be at least 1".to_owned());
         }
         match &config.account_service_key_setting {
             Some(hex) => match parse_hex32(hex).and_then(|b| VerifyingKey::from_bytes(&b).ok()) {
@@ -230,12 +293,18 @@ key_file = "keys/world.key"
 max_players = 4
 sim_threads = 2
 dev_accept_any_ticket = true
+save_interval_secs = 30
 
 [world]
 seed = 42
 map_width = 100
 map_height = 80
 speed = 2
+
+[database]
+url = "postgres://w:secret@localhost:5432/wyrmwire_world"
+connect_timeout_secs = 5
+max_connections = 3
 "#;
 
     #[test]
@@ -249,6 +318,26 @@ speed = 2
         assert_eq!(config.world.seed, 42);
         assert_eq!((config.world.map_width, config.world.map_height), (100, 80));
         assert_eq!(config.world.speed, GameSpeed::Fast);
+        assert_eq!(config.save_interval(), Duration::from_secs(30));
+        let database = config.database.unwrap();
+        assert_eq!(
+            database.url,
+            "postgres://w:secret@localhost:5432/wyrmwire_world"
+        );
+        assert_eq!(database.connect_timeout(), Duration::from_secs(5));
+        assert_eq!(database.max_connections, 3);
+    }
+
+    #[test]
+    fn the_database_settings_have_defaults() {
+        let config = with(&format!(
+            "account_service_key = \"{}\"\n[database]\nurl = \"postgres://localhost/w\"",
+            service_key()
+        ))
+        .unwrap();
+        let database = config.database.unwrap();
+        assert_eq!(database.connect_timeout(), Duration::from_secs(30));
+        assert_eq!(database.max_connections, 4);
     }
 
     /// A ticket-signing public key, as the account service prints it.
@@ -274,6 +363,8 @@ speed = 2
             (250, 250)
         );
         assert_eq!(config.world.speed, GameSpeed::Normal);
+        assert!(config.database.is_none());
+        assert_eq!(config.save_interval(), Duration::from_secs(60));
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
         assert_eq!(config.sim_threads(), (cores - 1).max(1));
         assert!(matches!(Config::from_toml(""), Err(ConfigError::Parse(_))));
@@ -288,6 +379,7 @@ speed = 2
         let example = EXAMPLE.replace(KEY_PLACEHOLDER, &service_key());
         let config = Config::from_toml(&example).unwrap();
         assert_eq!(config.bind, "0.0.0.0:9000".parse().unwrap());
+        assert!(config.database.is_some());
     }
 
     #[test]
@@ -337,6 +429,8 @@ speed = 2
             "sim_threads = 0\n[world]\nseed = 1\n",
             "[world]\nseed = 1\nmap_width = 0\n",
             "[world]\nseed = 1\nspeed = 4\n",
+            "save_interval_secs = 0\n[world]\nseed = 1\n",
+            "[world]\nseed = 1\n[database]\nurl = \"postgres://localhost/w\"\nmax_connections = 0\n",
         ] {
             assert!(
                 matches!(Config::from_toml(bad), Err(ConfigError::Invalid(_))),
