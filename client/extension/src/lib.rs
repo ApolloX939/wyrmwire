@@ -2,6 +2,7 @@
 
 pub mod config;
 mod map_view;
+pub mod world_state;
 
 use godot::prelude::*;
 
