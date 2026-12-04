@@ -1,6 +1,7 @@
 //! Wyrmwire client: the Rust GDExtension loaded by the Godot project.
 
 pub mod config;
+pub mod connection;
 mod map_view;
 pub mod world_state;
 
