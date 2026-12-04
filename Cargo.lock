@@ -3149,10 +3149,13 @@ dependencies = [
  "godot",
  "serde",
  "thiserror",
+ "tokio",
  "toml",
+ "wyrmwire-account-service",
  "wyrmwire-protocol",
  "wyrmwire-sim",
  "wyrmwire-transport",
+ "wyrmwire-world-server",
 ]
 
 [[package]]

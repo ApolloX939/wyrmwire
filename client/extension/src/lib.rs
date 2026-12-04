@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod connection;
+pub mod driver;
 mod map_view;
 pub mod world_state;
 

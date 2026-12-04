@@ -21,3 +21,6 @@ serde = { version = "1.0.229", features = ["derive"] }
 
 [dev-dependencies]
 ed25519-dalek = "3.0.0"
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
+wyrmwire-account-service = { path = "../../account-service" }
+wyrmwire-world-server = { path = "../../world-server" }

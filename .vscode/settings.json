@@ -3,6 +3,7 @@
   "cSpell.language": "en-US",
   "cSpell.words": [
     "ACMR",
+    "addrs",
     "allocvec",
     "cdylib",
     "chacha",
@@ -36,6 +37,7 @@
     "mapgen",
     "minf",
     "MSVC",
+    "nonblocking",
     "oneshot",
     "onready",
     "ORDINALITY",
