@@ -27,7 +27,7 @@ rustc-ice-*.txt
 # Dev configs live in dev/.
 /account-service.toml
 
-# A host's own world server config, and its secret key.
+# A host's own world server config, and secret key files.
 /world-server.toml
 *.key
 

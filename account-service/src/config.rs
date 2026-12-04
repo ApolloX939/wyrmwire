@@ -1,5 +1,6 @@
 //! The account service's TOML config file.
 
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -10,7 +11,14 @@ use thiserror::Error;
 pub const DEFAULT_PATH: &str = "account-service.toml";
 
 /// A config file with every setting, shown when the file is missing.
-pub const EXAMPLE: &str = r#"[database]
+pub const EXAMPLE: &str = r#"# Address and UDP port to listen on.
+bind = "0.0.0.0:9100"
+# The service's keys, made on first start. Keep them secret. The Noise key
+# is for connections; the signing key signs login tickets.
+noise_key_file = "account-service-noise.key"
+signing_key_file = "account-service-signing.key"
+
+[database]
 url = "postgres://USER:PASSWORD@localhost:5432/wyrmwire_accounts"
 # Seconds to keep retrying while the database isn't reachable at startup.
 connect_timeout_secs = 30
@@ -21,7 +29,25 @@ max_connections = 10
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    #[serde(default = "default_bind")]
+    pub bind: SocketAddr,
+    #[serde(default = "default_noise_key_file")]
+    pub noise_key_file: PathBuf,
+    #[serde(default = "default_signing_key_file")]
+    pub signing_key_file: PathBuf,
     pub database: DatabaseConfig,
+}
+
+fn default_bind() -> SocketAddr {
+    SocketAddr::from(([0, 0, 0, 0], 9100))
+}
+
+fn default_noise_key_file() -> PathBuf {
+    PathBuf::from("account-service-noise.key")
+}
+
+fn default_signing_key_file() -> PathBuf {
+    PathBuf::from("account-service-signing.key")
 }
 
 /// How to reach PostgreSQL.
@@ -92,6 +118,11 @@ impl Config {
                 "database.max_connections must be at least 1".to_owned(),
             ));
         }
+        if config.noise_key_file == config.signing_key_file {
+            return Err(ConfigError::Invalid(
+                "noise_key_file and signing_key_file must be different files".to_owned(),
+            ));
+        }
         Ok(config)
     }
 }
@@ -124,6 +155,10 @@ mod tests {
     use super::*;
 
     const FULL: &str = r#"
+bind = "127.0.0.1:9200"
+noise_key_file = "keys/noise.key"
+signing_key_file = "keys/signing.key"
+
 [database]
 url = "postgres://wyrmwire:secret@localhost:5432/wyrmwire_accounts"
 connect_timeout_secs = 5
@@ -139,6 +174,41 @@ max_connections = 4
         );
         assert_eq!(config.database.connect_timeout(), Duration::from_secs(5));
         assert_eq!(config.database.max_connections, 4);
+        assert_eq!(config.bind, "127.0.0.1:9200".parse().unwrap());
+        assert_eq!(config.noise_key_file, PathBuf::from("keys/noise.key"));
+        assert_eq!(config.signing_key_file, PathBuf::from("keys/signing.key"));
+    }
+
+    #[test]
+    fn address_and_key_files_have_defaults() {
+        let config = Config::from_toml(
+            "[database]
+url = \"postgres://localhost/a\"
+",
+        )
+        .unwrap();
+        assert_eq!(config.bind, "0.0.0.0:9100".parse().unwrap());
+        assert_eq!(
+            config.noise_key_file,
+            PathBuf::from("account-service-noise.key")
+        );
+        assert_eq!(
+            config.signing_key_file,
+            PathBuf::from("account-service-signing.key")
+        );
+    }
+
+    #[test]
+    fn the_two_keys_need_different_files() {
+        let same = "noise_key_file = \"a.key\"
+signing_key_file = \"a.key\"
+[database]
+url = \"postgres://localhost/a\"
+";
+        assert!(matches!(
+            Config::from_toml(same),
+            Err(ConfigError::Invalid(_))
+        ));
     }
 
     #[test]

@@ -26,8 +26,12 @@ services:
       context: .
       dockerfile: account-service/Dockerfile
     command: ["wyrmwire-account-service", "--config", "/config/account-service.toml"]
+    ports:
+      - "9100:9100/udp"
     volumes:
       - ./dev/account-service.toml:/config/account-service.toml:ro
+      # Keeps the service's keys between restarts.
+      - account-service-data:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -55,4 +59,5 @@ services:
 
 volumes:
   postgres-data:
+  account-service-data:
   world-server-data:
