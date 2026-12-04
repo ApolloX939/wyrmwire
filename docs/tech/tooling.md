@@ -25,7 +25,7 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
   - integration tests that start a world server and the account service (with PostgreSQL in Docker) and connect test clients,
   - coarse-versus-full checks, comparing the coarse model's results against full simulation over the same period to keep them close.
 - The sim has determinism tests (`shared/sim/tests/determinism.rs`): a seeded script of commands runs for 1,000 ticks, and the state hash must match between runs, between maps run side by side, and against a recorded value. CI runs them on Windows and Linux, so they also catch platforms disagreeing. The random generator has a similar recorded-values test.
-- Benchmarks use criterion, covering the sim's tick, state hash, tile map, map generation, pathfinding, walking colonists, network messages, and random numbers, mostly on 250x250 and 400x400 maps, the transport's handshakes, packet encryption, and message throughput, and the world server's work per tick for 1, 8, and 16 players and per snapshot sent. They run locally with `cargo make bench`, not in CI.
+- Benchmarks use criterion, covering the sim's tick, state hash, tile map, map generation, pathfinding, walking colonists, network messages, and random numbers, mostly on 250x250 and 400x400 maps, the transport's handshakes, packet encryption, and message throughput, the world server's work per tick for 1, 8, and 16 players and per snapshot sent, and the account service's ticket signing and checking and a login at the production Argon2 cost. They run locally with `cargo make bench`, not in CI.
 - Tests that need PostgreSQL are marked `#[ignore]`, so a plain `cargo test` skips them. `cargo make test-db` runs them against the dev database (`docker compose up -d postgres` first). Each one gets its own throwaway database.
 - How much testing each topic or milestone gets is decided case by case, to fit the developer's schedule. Ask before each one.
 
@@ -44,13 +44,13 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
 - cargo-make is the task runner (`Makefile.toml`). Godot tasks find Godot through the `GODOT` environment variable (the path to the Godot executable; default `godot` on the PATH). Main tasks:
   - `test-all`: format check, clippy, Rust tests, and the Godot smoke test,
   - `godot-smoke`: builds the extension and checks, in headless mode, that Godot loads it,
-  - `run-world`, `run-account`, `run-client` (`run-account` uses `dev/account-service.local.toml`, which points at the dev stack's PostgreSQL; `run-world` uses `dev/world-server.local.toml`, which lets anyone join without a ticket),
+  - `run-world`, `run-account`, `run-client` (`run-account` uses `dev/account-service.local.toml`, which points at the dev stack's PostgreSQL and keeps its keys in git-ignored files in `dev/`; `run-world` uses `dev/world-server.local.toml`, which lets anyone join without a ticket),
   - `dev-up` and `dev-down`: the Docker dev stack,
   - `deny`: the dependency audit,
   - `test-db`: all Rust tests, including the database tests,
-  - `bench`: the sim, transport, and world server benchmarks (criterion), with reports in `target/criterion/`.
+  - `bench`: the sim, transport, world server, and account service benchmarks (criterion), with reports in `target/criterion/`.
 - The pre-commit hook runs `cargo fmt --check` and clippy when Rust or Cargo files are staged, then the spell check.
-- The dev stack (`docker-compose.yml`) runs PostgreSQL 19 with two databases (`wyrmwire_accounts` and `wyrmwire_world`), the account service, and a world server. Its password is for local development only. The account service there reads `dev/account-service.toml`, mounted into the container. The world server reads `dev/world-server.toml`, listens on UDP port 9000, and keeps its key pair in a Docker volume.
+- The dev stack (`docker-compose.yml`) runs PostgreSQL 19 with two databases (`wyrmwire_accounts` and `wyrmwire_world`), the account service, and a world server. Its password is for local development only. The account service there reads `dev/account-service.toml`, mounted into the container, listens on UDP port 9100, and keeps its two keys in a Docker volume. The world server reads `dev/world-server.toml`, listens on UDP port 9000, and keeps its key pair in a Docker volume.
 - The dependency audit uses cargo-deny with `deny.toml`, in CI and through `cargo make deny`. Allowed licenses are Apache-2.0, BSD-2-Clause, BSD-3-Clause, MIT, MPL-2.0, Unicode-3.0, and Zlib.
 
 ## Design
