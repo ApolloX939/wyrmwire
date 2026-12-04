@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::process::ExitCode;
 
 use wyrmwire_world_server::config::{Config, config_path};
@@ -42,12 +43,30 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         config.sim_threads()
     );
     println!("Listening on {}", server.local_addr()?);
+    let stop = ctrl_c()?;
     println!("Press Ctrl+C to stop.");
-    server
-        .run(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
+    server.run(stop).await?;
     println!("Stopped.");
     Ok(())
+}
+
+/// Starts listening for Ctrl+C (SIGINT on Unix) right away, so one pressed
+/// any time after this stops the server cleanly instead of killing it. The
+/// future finishes when it's pressed.
+fn ctrl_c() -> std::io::Result<impl Future<Output = ()>> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut interrupt = signal(SignalKind::interrupt())?;
+        Ok(async move {
+            interrupt.recv().await;
+        })
+    }
+    #[cfg(windows)]
+    {
+        let mut ctrl_c = tokio::signal::windows::ctrl_c()?;
+        Ok(async move {
+            ctrl_c.recv().await;
+        })
+    }
 }

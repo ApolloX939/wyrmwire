@@ -140,6 +140,8 @@ async fn the_binary_serves_a_world_and_keeps_its_key() {
     let mut again = Running::start(&config);
     let same: PublicKey = again.wait_for("Public key:").parse().unwrap();
     assert_eq!(same, key);
+    // Ctrl+C works from this line on.
+    again.wait_for("Press Ctrl+C to stop.");
     assert!(!again.seen.iter().any(|l| l.starts_with("Made a new key")));
     again.stop();
     std::fs::remove_dir_all(&dir).unwrap();
