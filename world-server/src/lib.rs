@@ -1,7 +1,6 @@
 //! Wyrmwire world server: runs one persistent world.
 
 pub mod config;
-pub mod key_file;
 pub mod map_host;
 pub mod players;
 pub mod server;

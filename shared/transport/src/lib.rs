@@ -6,6 +6,7 @@
 
 pub mod client;
 pub mod config;
+pub mod key_file;
 pub mod noise;
 pub mod packet;
 pub mod replay;

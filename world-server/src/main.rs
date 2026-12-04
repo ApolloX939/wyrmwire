@@ -1,8 +1,9 @@
 use std::future::Future;
 use std::process::ExitCode;
 
+use wyrmwire_transport::Keypair;
+use wyrmwire_transport::key_file::load_or_create;
 use wyrmwire_world_server::config::{Config, config_path};
-use wyrmwire_world_server::key_file::load_or_create;
 use wyrmwire_world_server::server::WorldServer;
 
 #[tokio::main]
@@ -22,7 +23,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::load(&path)?;
     println!("Config: {}", path.display());
 
-    let (keys, created) = load_or_create(&config.key_file)?;
+    let (private, created) =
+        load_or_create(&config.key_file, || Keypair::generate().private_key())?;
+    let keys = Keypair::from_private(private);
     if created {
         println!("Made a new key pair in {}", config.key_file.display());
     }
