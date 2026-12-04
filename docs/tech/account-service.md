@@ -33,7 +33,7 @@ Plan: [plans/tech/account-service.md](../../plans/tech/account-service.md)
 
 ### Storage
 
-- Accounts are kept in PostgreSQL, in the `accounts` and `recovery_codes` tables. Migrations are in `account-service/migrations/` and run through sqlx.
+- Accounts are kept in PostgreSQL, in the `accounts` and `recovery_codes` tables. An account's Noise public key is a nullable 32-byte column. Migrations are in `account-service/migrations/` and run through sqlx.
 - Queries are checked at run time, not compile time. The database tests run every query.
 - At startup, the service connects to PostgreSQL and runs any new migrations. While the database isn't up yet (connection refused, or PostgreSQL still starting), it retries every second until a time limit, then exits with an error. Other errors, such as a wrong password, stop it right away.
 
@@ -46,6 +46,10 @@ Plan: [plans/tech/account-service.md](../../plans/tech/account-service.md)
 ### Logins and world servers
 
 - On login, the service gives the client a signed ticket, valid for about 5 minutes, which world servers check only at connect time ([networking](networking.md)).
+- Each account has one Noise public key, registered at sign-up from the connection's handshake. Logging in or recovering replaces it, and disconnects any other device logged in to the account. A successful recovery also leaves the device logged in.
+- The service listens on UDP, `0.0.0.0:9100` by default. Over one connection a client can sign up, log in, recover with a code, get new recovery codes, and ask for tickets. It stays connected after logging in and asks for a ticket for each world it joins.
+- The service has two keys, each in its own file, made on first start and printed at startup: an X25519 Noise key for its connections and an Ed25519 key for signing tickets. World servers have the signing key's public half in their config (`account_service_key`) until registration hands it out.
+- Argon2 checks run off the network loop, so a slow login doesn't hold up other connections.
 - World servers register their address and public key on startup, using a host token, and send regular heartbeats. The service gives clients the world list and server keys.
 - A host generates the host token in the client, from their account, and puts it in the world server's TOML config. The host can revoke it from the client.
 

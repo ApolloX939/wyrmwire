@@ -99,3 +99,33 @@ fn tick_update_never_changes() {
         ],
     );
 }
+
+#[test]
+fn ticket_layout_never_changes() {
+    use ed25519_dalek::{Signer, SigningKey};
+    let body = TicketBody {
+        account_id: 5,
+        username: "Ash".to_owned(),
+        client_key: [1; 32],
+        world_key: [2; 32],
+        issued_at: 300,
+        expires_at: 600,
+    };
+    let key = SigningKey::from_bytes(&[3; 32]);
+    let ticket = ticket_bytes(&body, |bytes| key.sign(bytes).to_bytes());
+    let mut recorded = vec![1, 10, 3, 65, 115, 104];
+    recorded.extend([1; 32]);
+    recorded.extend([2; 32]);
+    recorded.extend([172, 2, 216, 4]);
+    let signed_len = recorded.len();
+    assert_eq!(ticket[..signed_len], recorded[..]);
+    assert_eq!(
+        ticket[signed_len..],
+        [
+            14, 144, 222, 85, 197, 214, 192, 41, 27, 237, 250, 39, 136, 224, 181, 89, 123, 175,
+            233, 125, 223, 204, 138, 182, 64, 233, 197, 129, 67, 78, 62, 189, 34, 229, 231, 81,
+            109, 99, 93, 211, 193, 60, 92, 180, 21, 108, 203, 246, 62, 202, 26, 42, 53, 57, 14,
+            132, 17, 162, 83, 147, 3, 22, 83, 7,
+        ]
+    );
+}

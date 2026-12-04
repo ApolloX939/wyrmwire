@@ -6,10 +6,12 @@
 
 pub mod chunk;
 pub mod messages;
+pub mod ticket;
 pub mod wire;
 
 pub use chunk::{CHUNK_TILES, ChunkError};
 pub use messages::*;
+pub use ticket::{TicketBody, TicketError, check_ticket, ticket_bytes};
 pub use wire::{DecodeError, decode, encode};
 
 /// Version of the network protocol. Clients and servers compare it to check

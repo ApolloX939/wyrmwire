@@ -21,8 +21,7 @@ pub enum ClientMessage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hello {
     pub protocol_version: u32,
-    /// The login ticket from the account service, as it was issued. Empty
-    /// until logins are wired up.
+    /// The login ticket from the account service, as it was issued.
     pub ticket: Vec<u8>,
 }
 
@@ -70,6 +69,10 @@ pub enum RejectReason {
     BadTicket,
     Banned,
     Full,
+    /// The ticket is too old; the client should get a fresh one.
+    TicketExpired,
+    /// The ticket names another world server.
+    TicketForAnotherWorld,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

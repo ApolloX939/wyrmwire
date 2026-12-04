@@ -33,11 +33,13 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - Confirmed renet 2's core has no built-in transport and works with ours (packets in and out).
 - Decided the transport details: its own crate with a sans-IO core and a tokio UDP wrapper; Noise_IK_25519_ChaChaPoly_BLAKE2s; per-account client keys; tickets in Hello after the handshake; one reliable ordered channel; rate limits and timeouts.
 - Built the transport: Noise sessions with replay checks, client and server cores, renet messages, disconnects, and the tokio UDP wrapper. Tested with unit tests, a lossy network simulation, and localhost UDP; benchmarked.
+- Decided login tickets: Ed25519, naming the account, its key and one world server, 5 minutes with 30 s clock allowance; new rejection reasons; a second join by the same account replaces the first.
+- Built tickets in the protocol crate: issuing, checking, and recorded bytes.
 
 ## Next
 
 - Review the decisions and summary.
-- Account service: register each account's public key and put it in login tickets; world servers check the session's key against the ticket.
+- Account service: register each account's public key and issue tickets; world servers check the session's key against the ticket (in progress).
 - Wire the transport into the world server and the client.
 - Consider cookies (like WireGuard's) if handshake floods from forged addresses become a problem.
 - Account service messages.
@@ -52,3 +54,4 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - 2026-12-02: Answered ticket lifetime and how bans reach connected players.
 - 2026-12-03: Built the world messages and their encoding. Switched to postcard only, set the compression threshold at 8 KB, and recorded the measured sizes.
 - 2026-12-03: Built the transport: Noise over UDP with renet channels, tested and benchmarked.
+- 2026-12-03: Answered login tickets; built them in the protocol crate.

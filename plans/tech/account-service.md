@@ -26,12 +26,13 @@ Design: [docs/tech/account-service.md](../../docs/tech/account-service.md)
 - Built the account core as a library: sign-up, login, lockout, recovery with a code, and regenerating codes. Unit tests use an in-memory store and a test clock.
 - Added the PostgreSQL store with sqlx migrations, and database tests (`cargo make test-db`).
 - Added the TOML config file, and connecting with retries and running migrations at startup.
+- Decided account keys and the login network API: one client-made key per account, replaced by login or recovery from another device (which disconnects the old one); Ed25519-signed tickets naming one world; the client stays connected and asks for tickets; two key files; UDP port 9100.
 
 ## Next
 
 - Review the decisions and summary.
-- Network API for the account core (the transport is built).
-- Give each account a Noise key pair, register its public key, and put it in login tickets ([networking](networking.md)).
+- Network API for the account core: sign-up, login, recovery, new codes, and tickets (in progress).
+- Register each account's public key and put it in login tickets ([networking](networking.md)) (in progress).
 - Rate limits per address, and login alerts.
 
 ## Log
@@ -42,3 +43,4 @@ Design: [docs/tech/account-service.md](../../docs/tech/account-service.md)
 - 2026-12-02: Set up the account-service crate skeleton.
 - 2026-12-02: Built the account core and the PostgreSQL store.
 - 2026-12-02: Added the config file, and connecting and migrating at startup.
+- 2026-12-03: Answered account keys, tickets, and the login network API.

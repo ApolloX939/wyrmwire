@@ -36,6 +36,12 @@ Plan: [plans/tech/networking.md](../../plans/tech/networking.md)
 - A ticket is valid for about 5 minutes. The client gets a fresh one from the account service for every connection and reconnection.
 - When the account service bans an account, it pushes the ban to world servers over their existing connection (the heartbeat link), and the servers disconnect the player right away. Hosts can also ban players from their own world ([server](server.md)).
 - Each world server has its own key pair. On startup, it registers its address and public key with the account service, using a host token from the host's account, then sends regular heartbeats so the world directory shows whether it's up.
+- Each account has one Noise key pair, made by the client. The key the service registers is always the one the connection proved in its handshake, never one sent in a message. Signing up registers it; logging in or recovering from another device replaces it, and the device that had the old key is disconnected from the account service ("logged in elsewhere"). Worlds it's already in keep their sessions.
+- After logging in, the client stays connected to the account service and asks it for a ticket whenever it connects or reconnects to a world, with no password.
+- A ticket names the world server it's for, so the client asks for one per world.
+- A ticket is a format byte, the postcard-encoded body, then a 64-byte Ed25519 signature over everything before it. The body holds the account id, the username, the account's Noise key, the world server's key, and when the ticket was issued and expires (5 minutes later). World servers allow 30 s of clock difference.
+- A world server refuses a ticket that's damaged, badly signed, for another key, or issued in the future ("bad ticket"), expired ("ticket expired"), or for another world ("ticket for another world"). The client gets a fresh ticket and tries again for the last two.
+- If an account joins a world it's already in, the new connection replaces the old one, which is disconnected. Reconnecting after a dropped connection then works at once.
 
 ### Game state
 
@@ -47,11 +53,12 @@ Plan: [plans/tech/networking.md](../../plans/tech/networking.md)
 - Messages are the protocol crate's own types, not the sim's, so the wire format only changes on purpose. The sim crate converts between the two.
 - Every message starts with one format byte. Messages are encoded with postcard (format 0). Ones over 8 KB are also compressed with zstd, using ruzstd (format 1). Today that's only map snapshots. bincode was dropped: it's unmaintained (RUSTSEC-2025-0141).
 - A compressed message may unpack to at most 16 MiB.
-- The client's first message, Hello, carries the protocol version and the login ticket. The server answers with Welcome or with Rejected and a reason: version mismatch (with the server's version), bad ticket, banned, or full.
+- The client's first message, Hello, carries the protocol version and the login ticket. The server answers with Welcome or with Rejected and a reason: version mismatch (with the server's version), bad ticket, ticket expired, ticket for another world, banned, or full.
+- Account service messages are protocol types too, with the same format byte. Sign-up, login and recovery carry the protocol version and must come first on a connection. Ticket requests and new recovery codes need a logged-in connection.
 - Map terrain is sent in 32x32 chunks, run-length encoded.
 - A tick update holds the chunks whose terrain changed and the colonists that changed. A colonist is sent in full when it's new or its route changed. While it walks along a route, only its motion is sent: tile, progress, and how many path tiles are left. The client trims its copy of the path to match.
 - Commands from players are checked before they reach the sim: unknown terrain or colonists are refused.
-- Tests record the bytes of sample messages, so a format change fails them until the protocol version is raised.
+- Tests record the bytes of sample messages and of a ticket, so a format change fails them until the protocol version (or ticket format) is raised.
 
 Measured on generated maps with 30 colonists walking:
 
