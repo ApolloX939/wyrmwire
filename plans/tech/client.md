@@ -24,10 +24,13 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - Decided RimWorld-style selection and orders, and speed keys.
 - Built colonists in the dev view: drawn with names and paths, selected by click, Shift-click, or box, ordered by right-click, with speed keys. The smoke test checks they spawn and walk.
 
+- Decided how the client connects: login to playing in one milestone, client.toml in the user folder then the project, one device key, the network polled on Godot's frame, back to the world list on a refusal or drop, speed keys off online, and checked-in dev keys.
+- Added client.toml and the dev keys; the dev world now checks real tickets.
+
 ## Next
 
 - Review the decisions and summary.
-- Replace the dev view with menus once networking exists.
+- Connecting to the services and playing online (in progress).
 
 ## Log
 
@@ -37,3 +40,4 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - 2026-12-02: Set up the Godot project and Rust extension; pinned Godot 4.7.2 and godot 0.5.6.
 - 2026-12-03: Answered map drawing questions; built the map view, camera, and dev panel.
 - 2026-12-03: Answered colonist control questions; built colonist drawing, selection, orders, and speed keys.
+- 2026-12-03: Answered how the client connects; added client.toml and the dev keys.

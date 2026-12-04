@@ -1,0 +1,13 @@
+# Where the client finds the account service and which worlds it offers.
+# This one is for the dev services (cargo make dev-up, or run-account and
+# run-world), which use the checked-in dev keys in dev/keys/. To use other
+# servers, put your own client.toml in the user folder; it's read first.
+
+[account_service]
+address = "127.0.0.1:9100"
+key = "2b1234b8ece494c559b98d956076dcb1cf821d94c2c0fd60789afac2988d6e3b"
+
+[[worlds]]
+name = "Dev world"
+address = "127.0.0.1:9000"
+key = "ad48bdceb0d3003aa2563e54a937b0be6d406dac6dde8000bdbdcb0a770fbc13"

@@ -2,9 +2,9 @@
 # run-account) against the dev stack's PostgreSQL.
 # The password is for local development only.
 bind = "127.0.0.1:9100"
-# Made on first start; git-ignored.
-noise_key_file = "dev/account-service-noise.local.key"
-signing_key_file = "dev/account-service-signing.local.key"
+# The checked-in dev keys (dev/keys/); never use them for real.
+noise_key_file = "dev/keys/account-service-noise.dev-key"
+signing_key_file = "dev/keys/account-service-signing.dev-key"
 
 [database]
 url = "postgres://wyrmwire:wyrmwire-dev@localhost:5432/wyrmwire_accounts"

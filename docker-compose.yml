@@ -30,8 +30,7 @@ services:
       - "9100:9100/udp"
     volumes:
       - ./dev/account-service.toml:/config/account-service.toml:ro
-      # Keeps the service's keys between restarts.
-      - account-service-data:/data
+      - ./dev/keys:/keys:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,8 +45,7 @@ services:
       - "9000:9000/udp"
     volumes:
       - ./dev/world-server.toml:/config/world-server.toml:ro
-      # Keeps the server's key pair between restarts.
-      - world-server-data:/data
+      - ./dev/keys:/keys:ro
     environment:
       DATABASE_URL: postgres://wyrmwire:wyrmwire-dev@postgres:5432/wyrmwire_world
     depends_on:
@@ -59,5 +57,3 @@ services:
 
 volumes:
   postgres-data:
-  account-service-data:
-  world-server-data:

@@ -23,7 +23,16 @@ Plan: [plans/tech/client.md](../../plans/tech/client.md)
 - Colonists are drawn as colored circles with their names, moving smoothly between tiles; selected ones get a ring and show their path.
 - Selecting and ordering work as in RimWorld: click selects a colonist, Shift-click adds or removes one, dragging a box selects several, and right-click sends the selection to a tile.
 - Space pauses and 1, 2, and 3 set the speed. Like the camera controls, these are input actions that can be rebound.
-- For now the client opens a dev view: a generated 250x250 map with 3 colonists, running the sim locally, with a small panel to see or type the seed, make a new map, see the terrain under the mouse, and see the speed and tick. It's temporary, until menus and networking exist.
+- The Offline sandbox is the old dev view: a generated 250x250 map with 3 colonists, running the sim locally, with a small panel to see or type the seed, make a new map, see the terrain under the mouse, and see the speed and tick.
+- Connecting: the client signs in to the account service, gets a ticket, and joins a world server, then draws the map and colonists from the server's snapshot and tick updates and sends move orders. Without prediction yet, the online map shows the server's state as updates arrive, at the tick rate.
+- Screens, built from Control nodes in GDScript: Login (username and password; log in, sign up, or recover with a code and a new password; an Offline sandbox button opens the local dev view), Recovery codes after sign-up (shown once, with a copy button and an "I've saved them" box to continue), World list (join, new recovery codes, log out), and Map (the server's map, with the world's name, tick, and connection state, and Leave).
+- `client.toml` says where the account service is (address and Noise key) and lists worlds (name, address, key), until the world directory exists. It's read from the user folder (`user://client.toml`) first, then from the project (`res://client.toml`, set up for the dev services). A bad file shows its error on the login screen.
+- The device has one Noise key pair, in a key file in the user folder, made on first run and used for whichever account logs in there (login makes it the account's key).
+- The client runs the network on Godot's frame: a non-blocking UDP socket is polled in `_process` and drives the transport's sans-IO core, with no tokio and no extra threads. A `Connection` core in Rust handles the account and world links and hands events to a Godot node, which emits signals for the screens.
+- If a world refuses the player or the connection drops, the client shows why and goes back to the world list. A ticket refused as expired is fetched again and retried once.
+- Online, the pause and speed keys do nothing; the world's speed comes from the server's config until host admin tools exist.
+- The last username is remembered in the user folder; passwords never are.
+- The dev setup uses checked-in, dev-only keys (`dev/keys/`), so `res://client.toml` works with the dev services out of the box and the dev world checks real tickets.
 - Accessibility settings planned from the start: UI scale, colorblind modes (and never relying on color alone), and key rebinding for every action.
 
 ## Design

@@ -3145,9 +3145,14 @@ dependencies = [
 name = "wyrmwire-client"
 version = "0.1.0"
 dependencies = [
+ "ed25519-dalek",
  "godot",
+ "serde",
+ "thiserror",
+ "toml",
  "wyrmwire-protocol",
  "wyrmwire-sim",
+ "wyrmwire-transport",
 ]
 
 [[package]]

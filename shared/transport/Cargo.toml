@@ -10,7 +10,13 @@ publish.workspace = true
 renet = "2.0.1"
 snow = { version = "0.10.3", default-features = false, features = ["std", "use-curve25519", "use-chacha20poly1305", "use-blake2", "use-getrandom"] }
 thiserror = "2.0.21"
-tokio = { workspace = true, features = ["net", "time"] }
+tokio = { workspace = true, features = ["net", "time"], optional = true }
+
+[features]
+default = ["udp"]
+# The tokio UDP wrappers (UdpServer, UdpClient). The client drives the
+# sans-IO core itself and turns this off.
+udp = ["dep:tokio"]
 
 [dev-dependencies]
 criterion = "0.8.2"

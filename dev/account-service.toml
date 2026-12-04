@@ -1,9 +1,10 @@
 # Account service config for the Docker dev stack (docker-compose.yml).
 # The password is for local development only.
 bind = "0.0.0.0:9100"
-# Kept in the account-service-data volume between restarts.
-noise_key_file = "/data/account-service-noise.key"
-signing_key_file = "/data/account-service-signing.key"
+# The checked-in dev keys (dev/keys/, mounted at /keys); never use them
+# for real.
+noise_key_file = "/keys/account-service-noise.dev-key"
+signing_key_file = "/keys/account-service-signing.dev-key"
 
 [database]
 url = "postgres://wyrmwire:wyrmwire-dev@postgres:5432/wyrmwire_accounts"

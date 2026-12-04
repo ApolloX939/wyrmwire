@@ -44,13 +44,13 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
 - cargo-make is the task runner (`Makefile.toml`). Godot tasks find Godot through the `GODOT` environment variable (the path to the Godot executable; default `godot` on the PATH). Main tasks:
   - `test-all`: format check, clippy, Rust tests, and the Godot smoke test,
   - `godot-smoke`: builds the extension and checks, in headless mode, that Godot loads it,
-  - `run-world`, `run-account`, `run-client` (`run-account` uses `dev/account-service.local.toml`, which points at the dev stack's PostgreSQL and keeps its keys in git-ignored files in `dev/`; `run-world` uses `dev/world-server.local.toml`, which lets anyone join without a ticket),
+  - `run-world`, `run-account`, `run-client` (`run-account` uses `dev/account-service.local.toml`, which points at the dev stack's PostgreSQL and keeps its keys in git-ignored files in `dev/`; `run-world` uses `dev/world-server.local.toml`; both use the checked-in dev keys in `dev/keys/`, so the dev world checks real tickets),
   - `dev-up` and `dev-down`: the Docker dev stack,
   - `deny`: the dependency audit,
   - `test-db`: all Rust tests, including the database tests,
   - `bench`: the sim, transport, world server, and account service benchmarks (criterion), with reports in `target/criterion/`.
 - The pre-commit hook runs `cargo fmt --check` and clippy when Rust or Cargo files are staged, then the spell check.
-- The dev stack (`docker-compose.yml`) runs PostgreSQL 19 with two databases (`wyrmwire_accounts` and `wyrmwire_world`), the account service, and a world server. Its password is for local development only. The account service there reads `dev/account-service.toml`, mounted into the container, listens on UDP port 9100, and keeps its two keys in a Docker volume. The world server reads `dev/world-server.toml`, listens on UDP port 9000, and keeps its key pair in a Docker volume.
+- The dev stack (`docker-compose.yml`) runs PostgreSQL 19 with two databases (`wyrmwire_accounts` and `wyrmwire_world`), the account service, and a world server. Its password is for local development only. The account service there reads `dev/account-service.toml`, mounted into the container, and listens on UDP port 9100. The world server reads `dev/world-server.toml` and listens on UDP port 9000. Both mount the dev keys from `dev/keys/`.
 - The dependency audit uses cargo-deny with `deny.toml`, in CI and through `cargo make deny`. Allowed licenses are Apache-2.0, BSD-2-Clause, BSD-3-Clause, MIT, MPL-2.0, Unicode-3.0, and Zlib.
 
 ## Design

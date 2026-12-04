@@ -1,9 +1,10 @@
 # World server config for running on this machine (cargo make run-world).
-# For local development only: anyone can join without a login ticket.
+# Uses the checked-in dev keys (dev/keys/), so it checks real login tickets
+# from the dev account service.
 bind = "127.0.0.1:9000"
-key_file = "dev/world-server.local.key"
+key_file = "dev/keys/world-server-noise.dev-key"
 max_players = 16
-dev_accept_any_ticket = true
+account_service_key = "fb229288792715d13590388008d036cbedff91aafdb0e5ef1359953d31d352e5"
 
 [world]
 seed = 12345
