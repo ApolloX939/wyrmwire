@@ -20,4 +20,9 @@ wyrmwire-protocol.workspace = true
 wyrmwire-transport.workspace = true
 
 [dev-dependencies]
+criterion = "0.8.2"
 tokio = { workspace = true, features = ["rt", "macros"] }
+
+[[bench]]
+name = "accounts"
+harness = false
