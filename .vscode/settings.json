@@ -6,6 +6,7 @@
     "addrs",
     "allocvec",
     "cdylib",
+    "ceili",
     "chacha",
     "clampf",
     "clippy",

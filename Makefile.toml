@@ -45,7 +45,7 @@ command = "cargo"
 args = ["deny", "check"]
 
 [tasks.run-world]
-description = "Run the world server with dev/world-server.local.toml (anyone may join; development only)."
+description = "Run the world server with dev/world-server.local.toml (trusts the dev account service's tickets)."
 command = "cargo"
 args = ["run", "-p", "wyrmwire-world-server", "--", "--config", "dev/world-server.local.toml"]
 
@@ -89,6 +89,12 @@ description = "Check that Godot loads the Rust extension."
 dependencies = ["godot-import"]
 command = "${GODOT}"
 args = ["--headless", "--path", "client/godot", "--script", "res://tests/smoke_test.gd"]
+
+[tasks.godot-online]
+description = "Sign up, join, and play the dev world from headless Godot. Needs run-account and run-world (or dev-up) running."
+dependencies = ["godot-import"]
+command = "${GODOT}"
+args = ["--headless", "--path", "client/godot", "--script", "res://tests/online_test.gd"]
 
 [tasks.run-client]
 description = "Build the extension and open the Godot project's main scene."

@@ -1,19 +1,25 @@
-//! Runs and draws a local map: the sim, stepped by the tick clock, and one
-//! 32x32-pixel texture per chunk, one pixel per tile in its terrain's
-//! color, scaled up to the tile size. Colonists are drawn by GDScript from
+//! Draws a map: one 32x32-pixel texture per chunk, one pixel per tile in
+//! its terrain's color, scaled up to the tile size. The map is either local
+//! (the sim, generated here and stepped by the tick clock) or a world
+//! server's, followed through a [`NetClient`]; then only changed chunks
+//! are redrawn. Colonists are drawn by GDScript from
 //! [`MapView::colonists`].
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use godot::classes::canvas_item::TextureFilter;
 use godot::classes::image::Format;
 use godot::classes::{INode2D, Image, ImageTexture, Node2D, Sprite2D};
 use godot::prelude::*;
+use wyrmwire_protocol::{Tile, WireCommand};
 use wyrmwire_sim::map::{CHUNK_SIZE, Chunk, ChunkPos, TileMap, TilePos};
 use wyrmwire_sim::map_sim::{ColonistId, ColonistView, Command, MapSim};
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
 use wyrmwire_sim::speed::{GameSpeed, TickClock};
 use wyrmwire_sim::terrain::{TerrainDefs, TerrainId};
+
+use crate::net_client::NetClient;
 
 /// A tile's size on screen at 1x zoom, in pixels.
 pub const TILE_PIXELS: f32 = 32.0;
@@ -73,14 +79,23 @@ fn visible_tiles(map: &TileMap, pos: ChunkPos) -> (u32, u32) {
     (wide, high)
 }
 
-/// Generates a local map, runs it, and draws it, one sprite per chunk.
+/// Where the map comes from.
+enum Source {
+    /// Generated here and run by the clock.
+    Local(Box<MapSim>),
+    /// A world server's, through the network node.
+    Online(Gd<NetClient>),
+}
+
+/// Draws a local or online map, one sprite per chunk.
 #[derive(GodotClass)]
 #[class(base = Node2D)]
 pub struct MapView {
     base: Base<Node2D>,
     defs: TerrainDefs,
     generator: MapGenerator,
-    sim: Option<MapSim>,
+    source: Option<Source>,
+    sprites: HashMap<ChunkPos, Gd<Sprite2D>>,
     clock: TickClock,
     seed: u64,
 }
@@ -95,7 +110,8 @@ impl INode2D for MapView {
             base,
             defs,
             generator,
-            sim: None,
+            source: None,
+            sprites: HashMap::new(),
             clock: TickClock::new(GameSpeed::Normal),
             seed: 0,
         }
@@ -106,8 +122,10 @@ impl INode2D for MapView {
             .clock
             .advance(Duration::from_secs_f64(delta.max(0.0)))
             .min(MAX_TICKS_PER_FRAME);
-        if let Some(sim) = &mut self.sim {
-            sim.run(ticks);
+        match &mut self.source {
+            Some(Source::Local(sim)) => sim.run(ticks),
+            Some(Source::Online(_)) => self.redraw_online(),
+            None => {}
         }
     }
 }
@@ -133,14 +151,22 @@ impl MapView {
         for cy in 0..map.chunks_high() {
             for cx in 0..map.chunks_wide() {
                 let pos = ChunkPos { x: cx, y: cy };
-                let chunk = map.chunk(pos).expect("chunk is on the map");
-                let sprite = self.chunk_sprite(&map, pos, chunk);
-                self.base_mut().add_child(&sprite);
+                let drawing = ChunkDrawing::of(&map, pos, &self.defs);
+                self.draw(drawing);
             }
         }
         let mut sim = MapSim::new(map, self.defs.clone(), seed, 0);
         sim.spawn_starting_colonists(STARTING_COLONISTS);
-        self.sim = Some(sim);
+        self.source = Some(Source::Local(Box::new(sim)));
+    }
+
+    /// Shows the world `net` is in, from now on, replacing any local map.
+    /// Draws nothing while it isn't in one.
+    #[func]
+    fn follow(&mut self, net: Gd<NetClient>) {
+        self.clear();
+        self.source = Some(Source::Online(net));
+        self.redraw_online();
     }
 
     /// Colonists, by id. Each is a dictionary: `id` (int), `name`,
@@ -149,7 +175,8 @@ impl MapView {
     #[func]
     fn colonists(&self) -> Array<VarDictionary> {
         let mut list = Array::new();
-        for colonist in self.sim.iter().flat_map(MapSim::colonists) {
+        let colonists = self.read(|_, colonists, _| colonists.to_vec());
+        for colonist in colonists.into_iter().flatten() {
             let (dx, dy) = draw_position(&colonist);
             let path: PackedVector2Array = colonist
                 .path
@@ -168,25 +195,46 @@ impl MapView {
     }
 
     /// Orders colonists to walk to a tile (or as close as they can get).
-    /// Applied on the next tick.
+    /// Applied on the next tick (online, the server's next tick).
     #[func]
     fn order_move(&mut self, ids: PackedInt64Array, x: i64, y: i64) {
-        let (Some(sim), Ok(x), Ok(y)) = (&mut self.sim, i32::try_from(x), i32::try_from(y)) else {
+        let (Ok(x), Ok(y)) = (i32::try_from(x), i32::try_from(y)) else {
             return;
         };
-        for &id in ids.as_slice() {
-            let Ok(id) = u32::try_from(id) else { continue };
-            sim.submit(Command::MoveTo {
-                colonist: ColonistId(id),
-                target: TilePos::new(x, y),
-            });
+        let ids = ids
+            .as_slice()
+            .iter()
+            .filter_map(|&id| u32::try_from(id).ok());
+        match &mut self.source {
+            Some(Source::Local(sim)) => {
+                for id in ids {
+                    sim.submit(Command::MoveTo {
+                        colonist: ColonistId(id),
+                        target: TilePos::new(x, y),
+                    });
+                }
+            }
+            Some(Source::Online(net)) => {
+                let mut net = net.bind_mut();
+                let Some(connection) = net.connection() else {
+                    return;
+                };
+                for colonist in ids {
+                    connection.send_command(WireCommand::MoveTo {
+                        colonist,
+                        target: Tile { x, y },
+                    });
+                }
+            }
+            None => {}
         }
     }
 
-    /// Runs ticks right away, regardless of speed. For tests.
+    /// Runs ticks right away, regardless of speed. For tests; local maps
+    /// only.
     #[func]
     fn run_ticks(&mut self, ticks: i64) {
-        if let Some(sim) = &mut self.sim {
+        if let Some(Source::Local(sim)) = &mut self.source {
             sim.run(u64::try_from(ticks).unwrap_or(0));
         }
     }
@@ -208,10 +256,10 @@ impl MapView {
     /// Ticks run on the current map.
     #[func]
     fn tick(&self) -> i64 {
-        self.sim.as_ref().map_or(0, |sim| sim.tick() as i64)
+        self.read(|_, _, tick| tick as i64).unwrap_or(0)
     }
 
-    /// The seed of the current map.
+    /// The seed of the current local map.
     #[func]
     fn map_seed(&self) -> i64 {
         self.seed as i64
@@ -220,12 +268,8 @@ impl MapView {
     /// The current map's size on screen at 1x zoom, in pixels.
     #[func]
     fn map_pixel_size(&self) -> Vector2 {
-        self.sim
-            .as_ref()
-            .map(MapSim::map)
-            .map_or(Vector2::ZERO, |map| {
-                Vector2::new(map.width() as f32, map.height() as f32) * TILE_PIXELS
-            })
+        self.read(|map, _, _| Vector2::new(map.width() as f32, map.height() as f32) * TILE_PIXELS)
+            .unwrap_or(Vector2::ZERO)
     }
 
     /// The color a tile is drawn in, or transparent off the map.
@@ -249,28 +293,73 @@ impl MapView {
 }
 
 impl MapView {
+    /// Reads the current map, its colonists, and its tick, if there is a
+    /// map.
+    fn read<R>(&self, f: impl FnOnce(&TileMap, &[ColonistView], u64) -> R) -> Option<R> {
+        match self.source.as_ref()? {
+            Source::Local(sim) => Some(f(sim.map(), &sim.colonists(), sim.tick())),
+            Source::Online(net) => {
+                let mut net = net.clone();
+                let mut net = net.bind_mut();
+                let world = net.connection()?.world()?;
+                Some(f(world.map(), world.colonists(), world.tick()))
+            }
+        }
+    }
+
     /// The terrain at a tile, or `None` off the map (or with no map).
     fn terrain_at(&self, x: i64, y: i64) -> Option<TerrainId> {
-        let map = self.sim.as_ref()?.map();
-        map.terrain(TilePos::new(i32::try_from(x).ok()?, i32::try_from(y).ok()?))
+        let tile = TilePos::new(i32::try_from(x).ok()?, i32::try_from(y).ok()?);
+        self.read(|map, _, _| map.terrain(tile)).flatten()
     }
 
-    /// Removes the old map's sprites right away.
-    fn clear(&mut self) {
-        let children = self.base().get_children();
-        for child in children.iter_shared() {
-            self.base_mut().remove_child(&child);
-            child.free();
+    /// Redraws the chunks of the followed world that changed, or clears
+    /// the drawing when it's not in a world.
+    fn redraw_online(&mut self) {
+        let Some(Source::Online(net)) = &self.source else {
+            return;
+        };
+        let mut net = net.clone();
+        let drawings = {
+            let mut net = net.bind_mut();
+            net.connection().and_then(|c| c.world_mut()).map(|world| {
+                world
+                    .take_changed()
+                    .into_iter()
+                    .map(|pos| ChunkDrawing::of(world.map(), pos, &self.defs))
+                    .collect::<Vec<_>>()
+            })
+        };
+        match drawings {
+            Some(drawings) => drawings.into_iter().for_each(|d| self.draw(d)),
+            None => self.clear_sprites(),
         }
-        self.sim = None;
     }
 
-    fn chunk_sprite(&self, map: &TileMap, pos: ChunkPos, chunk: &Chunk) -> Gd<Sprite2D> {
-        let bytes = PackedByteArray::from(chunk_rgb(chunk, &self.defs).as_slice());
+    /// Removes the old map's sprites right away, and the map.
+    fn clear(&mut self) {
+        self.clear_sprites();
+        self.source = None;
+    }
+
+    fn clear_sprites(&mut self) {
+        for (_, sprite) in self.sprites.drain() {
+            sprite.free();
+        }
+    }
+
+    /// Shows a chunk, in a new sprite or the one already showing it.
+    fn draw(&mut self, drawing: ChunkDrawing) {
+        let bytes = PackedByteArray::from(drawing.rgb.as_slice());
         let side = CHUNK_SIZE as i32;
         let image = Image::create_from_data(side, side, false, Format::RGB8, &bytes)
             .expect("chunk image data has the right size");
         let texture = ImageTexture::create_from_image(&image).expect("image is valid");
+        if let Some(sprite) = self.sprites.get_mut(&drawing.pos) {
+            sprite.set_texture(&texture);
+            return;
+        }
+        let pos = drawing.pos;
         let mut sprite = Sprite2D::new_alloc();
         sprite.set_texture(&texture);
         sprite.set_centered(false);
@@ -278,7 +367,7 @@ impl MapView {
         sprite.set_scale(Vector2::splat(TILE_PIXELS));
         // Chunks on the right and bottom edges stick out past the map;
         // show only the tiles on it.
-        let (tiles_wide, tiles_high) = visible_tiles(map, pos);
+        let (tiles_wide, tiles_high) = drawing.visible;
         sprite.set_region_enabled(true);
         sprite.set_region_rect(Rect2::new(
             Vector2::ZERO,
@@ -289,7 +378,27 @@ impl MapView {
             pos.x as f32 * chunk_pixels,
             pos.y as f32 * chunk_pixels,
         ));
-        sprite
+        self.base_mut().add_child(&sprite);
+        self.sprites.insert(pos, sprite);
+    }
+}
+
+/// What a chunk's sprite shows.
+struct ChunkDrawing {
+    pos: ChunkPos,
+    rgb: Vec<u8>,
+    /// Tiles on the map, across and down.
+    visible: (u32, u32),
+}
+
+impl ChunkDrawing {
+    fn of(map: &TileMap, pos: ChunkPos, defs: &TerrainDefs) -> Self {
+        let chunk = map.chunk(pos).expect("chunk is on the map");
+        Self {
+            pos,
+            rgb: chunk_rgb(chunk, defs),
+            visible: visible_tiles(map, pos),
+        }
     }
 }
 
