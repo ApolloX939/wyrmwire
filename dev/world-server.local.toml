@@ -1,0 +1,12 @@
+# World server config for running on this machine (cargo make run-world).
+# For local development only: anyone can join without a login ticket.
+bind = "127.0.0.1:9000"
+key_file = "dev/world-server.local.key"
+max_players = 16
+dev_accept_any_ticket = true
+
+[world]
+seed = 12345
+map_width = 250
+map_height = 250
+speed = 1

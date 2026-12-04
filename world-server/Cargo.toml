@@ -17,4 +17,9 @@ wyrmwire-transport.workspace = true
 tokio = { workspace = true, features = ["sync", "time", "macros"] }
 
 [dev-dependencies]
+criterion = "0.8.2"
 tokio = { workspace = true, features = ["rt", "macros", "time"] }
+
+[[bench]]
+name = "server"
+harness = false

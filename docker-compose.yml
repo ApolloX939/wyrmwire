@@ -37,6 +37,13 @@ services:
     build:
       context: .
       dockerfile: world-server/Dockerfile
+    command: ["wyrmwire-world-server", "--config", "/config/world-server.toml"]
+    ports:
+      - "9000:9000/udp"
+    volumes:
+      - ./dev/world-server.toml:/config/world-server.toml:ro
+      # Keeps the server's key pair between restarts.
+      - world-server-data:/data
     environment:
       DATABASE_URL: postgres://wyrmwire:wyrmwire-dev@postgres:5432/wyrmwire_world
     depends_on:
@@ -48,3 +55,4 @@ services:
 
 volumes:
   postgres-data:
+  world-server-data:

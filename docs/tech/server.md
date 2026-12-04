@@ -29,6 +29,12 @@ Plan: [plans/tech/server.md](../../plans/tech/server.md)
 - The server saves to PostgreSQL periodically (changed state, for example every minute), and right away for important events such as trades, peace terms, and a colony being wiped out. A crash loses at most about a minute.
 - Simulation threads come from a fixed pool sized to the machine's CPU, built with rayon. Maps run as work items on the pool.
 - Database access uses sqlx, including its migrations.
+- The config file is `world-server.toml` (or `--config <path>`). Unknown settings are refused, and a missing file shows an example. Settings so far: bind address (default `0.0.0.0:9000`, UDP), key file, max players (16), simulation threads (default one less than the CPU count), a dev setting that accepts any login ticket, and the world's seed (required), map size (250x250), and speed (0 paused to 3).
+- On first start the server makes its Noise key pair and saves the private key as 64 hex digits in the key file (readable only by its owner on Unix). It prints the public key, which clients need to connect, until the account service lists it.
+- Until login tickets can be checked, every Hello is rejected with a bad ticket, unless the dev setting `dev_accept_any_ticket` is on; then the server prints a warning at startup.
+- Joining: the server checks the protocol version, then the ticket, then the player limit. A rejected player gets the reason and is disconnected a second later, so the rejection arrives. A player who joins gets Welcome and a snapshot taken right after the next tick (at once while paused), then every tick update, so they miss none and get none twice. A client that sends a message the server can't decode is disconnected.
+- Until colonies have owners, the player connected longest controls the map: only their commands go to the map, and others' are ignored and logged. Control passes on when they leave.
+- The network runs in one async loop that ticks the UDP transport every 5 ms. The map runs on the rayon pool from a clock thread, with commands in over a channel and updates out over another. A server that falls behind runs at most 60 ticks at once (a second at the fastest speed) and drops the rest.
 - Hosts manage the server through a TOML config file (world settings such as speed, regrowth, storyteller, sizes, and PvP limits), console commands, and in-game admin tools for the host or chosen admins.
 - In-game admins can:
   - manage players: kick, ban, unban, and grant or remove admin,

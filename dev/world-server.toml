@@ -1,0 +1,12 @@
+# World server config for the Docker dev stack (docker-compose.yml).
+# For local development only: anyone can join without a login ticket.
+bind = "0.0.0.0:9000"
+key_file = "/data/world-server.key"
+max_players = 16
+dev_accept_any_ticket = true
+
+[world]
+seed = 12345
+map_width = 250
+map_height = 250
+speed = 1

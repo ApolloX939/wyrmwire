@@ -35,9 +35,9 @@ command = "cargo"
 args = ["test", "--workspace", "--", "--include-ignored"]
 
 [tasks.bench]
-description = "Run the sim and transport benchmarks. Reports are in target/criterion/."
+description = "Run the sim, transport and world server benchmarks. Reports are in target/criterion/."
 command = "cargo"
-args = ["bench", "-p", "wyrmwire-sim", "-p", "wyrmwire-transport"]
+args = ["bench", "-p", "wyrmwire-sim", "-p", "wyrmwire-transport", "-p", "wyrmwire-world-server"]
 
 [tasks.deny]
 description = "Check dependencies for security advisories and licenses."
@@ -45,9 +45,9 @@ command = "cargo"
 args = ["deny", "check"]
 
 [tasks.run-world]
-description = "Run the world server."
+description = "Run the world server with dev/world-server.local.toml (anyone may join; development only)."
 command = "cargo"
-args = ["run", "-p", "wyrmwire-world-server"]
+args = ["run", "-p", "wyrmwire-world-server", "--", "--config", "dev/world-server.local.toml"]
 
 [tasks.run-account]
 description = "Run the account service against the dev stack's PostgreSQL (docker compose up -d postgres)."

@@ -26,12 +26,17 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - Decided colonist movement: 8 directions without corner cutting, a speed stat scaled by terrain, no collision, and going as close as possible to unreachable targets.
 - Built colonists and A* pathfinding in the sim, with move orders, walking, and re-routing.
 - Decided starting colonists spawn on dry ground, and long searches run on a per-tick budget with colonists walking the best guess meanwhile. Built both.
+- Decided how the server hosts its first map: the TOML config and its defaults, a key file made on first start, a dev setting for tickets, the longest-connected player controlling the map, snapshots after the next tick, and the rayon pool sized from the CPU count.
+- Built the world server hosting one generated map: config and key file, joining and control, the map on the rayon pool, the network loop over the transport, and the binary. Tested with unit tests, in-process end-to-end tests over localhost, and tests of the real binary; benchmarked.
+- Commands from the network are checked before they reach the sim (unknown terrain or colonists are refused).
 
 ## Next
 
 - Review the decisions and summary.
-- Run maps on the rayon pool in the world server.
-- Check command contents (such as terrain ids) before they reach the sim, once commands come from the network.
+- Check login tickets once the account service issues them; drop the dev setting from real deployments.
+- Console commands, including a graceful stop on Windows from the console.
+- Saving the world to PostgreSQL.
+- Several maps on the pool.
 
 ## Log
 
@@ -42,3 +47,4 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - 2026-12-02: Set up the world-server crate skeleton.
 - 2026-12-02: Answered sim core questions and built the sim core.
 - 2026-12-03: Answered colonist movement questions; built pathfinding and colonists.
+- 2026-12-03: Answered hosting questions; the world server now hosts a generated map that players join over the network.
