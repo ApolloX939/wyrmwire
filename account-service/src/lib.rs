@@ -6,6 +6,7 @@ pub mod config;
 pub mod hash;
 pub mod password;
 pub mod recovery;
+pub mod sessions;
 pub mod startup;
 pub mod store;
 pub mod tickets;
