@@ -14,7 +14,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "time", "migrate", "macros"] }
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["macros"] }
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["sync", "time"] }
 toml = "1.2.3"
 wyrmwire-protocol.workspace = true
 wyrmwire-transport.workspace = true
