@@ -3128,6 +3128,7 @@ name = "wyrmwire-account-service"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "ed25519-dalek",
  "rand 0.10.4",
  "serde",
  "sqlx",
@@ -3136,6 +3137,7 @@ dependencies = [
  "tokio",
  "toml",
  "wyrmwire-protocol",
+ "wyrmwire-transport",
 ]
 
 [[package]]

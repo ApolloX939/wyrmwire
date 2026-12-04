@@ -8,6 +8,7 @@ pub mod password;
 pub mod recovery;
 pub mod startup;
 pub mod store;
+pub mod tickets;
 pub mod username;
 
 /// The line printed when the service starts.
