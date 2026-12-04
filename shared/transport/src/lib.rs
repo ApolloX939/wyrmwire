@@ -18,6 +18,8 @@ mod connection_tests;
 pub use client::{Client, ClientState};
 pub use config::Config;
 pub use noise::{Keypair, PublicKey};
+/// Message bytes that can be shared without copying.
+pub use renet::Bytes;
 pub use server::{ClientId, Server, ServerEvent};
 pub use udp::{UdpClient, UdpServer};
 

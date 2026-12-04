@@ -4,6 +4,7 @@ pub mod config;
 pub mod key_file;
 pub mod map_host;
 pub mod players;
+pub mod server;
 pub mod sim_thread;
 
 /// The line printed when the server starts.

@@ -14,7 +14,7 @@ toml = "1.2.3"
 wyrmwire-sim.workspace = true
 wyrmwire-protocol.workspace = true
 wyrmwire-transport.workspace = true
-tokio = { workspace = true, features = ["sync"] }
+tokio = { workspace = true, features = ["sync", "time", "macros"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros", "time"] }

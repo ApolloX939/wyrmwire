@@ -35,6 +35,7 @@
     "mapgen",
     "minf",
     "MSVC",
+    "oneshot",
     "onready",
     "ORDINALITY",
     "pathfinding",

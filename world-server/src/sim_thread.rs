@@ -70,6 +70,11 @@ impl SimThread {
         self.from_map.recv().await
     }
 
+    /// The next message from the map if one is waiting.
+    pub fn try_receive(&mut self) -> Option<FromMap> {
+        self.from_map.try_recv().ok()
+    }
+
     /// Stops the simulation and waits for its thread to finish.
     pub fn stop(mut self) {
         self.to_map = None;
