@@ -1,14 +1,17 @@
-//! Wyrmwire network messages, shared by the servers and the client.
+//! Wyrmwire network messages, shared by the servers and the client: world
+//! messages, account service messages, and login tickets.
 //!
 //! Messages are plain Rust types with their own wire structs (not the
 //! sim's types), so the wire format only changes on purpose. Every
 //! encoded message starts with one format byte, then the message.
 
+pub mod account;
 pub mod chunk;
 pub mod messages;
 pub mod ticket;
 pub mod wire;
 
+pub use account::*;
 pub use chunk::{CHUNK_TILES, ChunkError};
 pub use messages::*;
 pub use ticket::{TicketBody, TicketError, check_ticket, ticket_bytes};

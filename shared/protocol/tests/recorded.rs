@@ -129,3 +129,43 @@ fn ticket_layout_never_changes() {
         ]
     );
 }
+
+#[test]
+fn log_in_never_changes() {
+    check(
+        AccountRequest::LogIn {
+            protocol_version: 1,
+            username: "Ash".to_owned(),
+            password: "pw".to_owned(),
+        },
+        &[0, 1, 1, 3, 65, 115, 104, 2, 112, 119],
+    );
+}
+
+#[test]
+fn ticket_request_never_changes() {
+    let mut recorded = vec![0, 4];
+    recorded.extend([2; 32]);
+    check(AccountRequest::Ticket { world_key: [2; 32] }, &recorded);
+}
+
+#[test]
+fn account_replies_never_change() {
+    check(
+        AccountReply::LoggedIn {
+            account_id: 5,
+            username: "Ash".to_owned(),
+        },
+        &[0, 1, 10, 3, 65, 115, 104],
+    );
+    check(
+        AccountReply::Refused(AccountRefusal::Locked { until: 1000 }),
+        &[0, 4, 5, 208, 15],
+    );
+    check(
+        AccountReply::Refused(AccountRefusal::BadUsername(
+            UsernameProblem::InvalidCharacter('/'),
+        )),
+        &[0, 4, 1, 2, 1, 47],
+    );
+}
