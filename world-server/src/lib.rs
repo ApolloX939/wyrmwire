@@ -3,8 +3,10 @@
 pub mod config;
 pub mod map_host;
 pub mod players;
+pub mod saver;
 pub mod server;
 pub mod sim_thread;
+pub mod store;
 
 /// The line printed when the server starts.
 pub fn startup_banner() -> String {
