@@ -77,8 +77,62 @@ func _run() -> void:
 	if _map.get_child_count() != 0:
 		return _fail("leaving should clear the map")
 	_net.log_out()
+	if not await _play_through_the_screens(username):
+		return
 	print("ONLINE TEST PASSED as ", username)
 	quit(0)
+
+
+# Logs in through the menu with the Net autoload, joins from the world
+# list, and leaves from the world screen, pressing buttons as a player
+# would.
+func _play_through_the_screens(username: String) -> bool:
+	change_scene_to_file("res://menu.tscn")
+	if not await _until(func() -> bool: return _on("res://menu.tscn"), "the menu to open"):
+		return false
+	var menu: Node = current_scene
+	menu.get_node("%UsernameField").text = username
+	menu.get_node("%PasswordField").text = "dragon fire"
+	menu.get_node("%LogInButton").pressed.emit()
+	if not await _until(func() -> bool: return menu.get_node("%Worlds").visible, "the world list"):
+		return false
+	menu.get_node("%JoinButton").pressed.emit()
+	if not await _until(func() -> bool: return _on("res://world.tscn"), "the world screen"):
+		return false
+	var world: Node = current_scene
+	if not await _until(
+		func() -> bool: return world.get_node("%StateLabel").text.begins_with("Tick"),
+		"the world's tick in the bar"
+	):
+		return false
+	if world.get_node("MapView").get_child_count() == 0:
+		_fail("the world screen draws no map")
+		return false
+	world.get_node("%LeaveButton").pressed.emit()
+	if not await _until(func() -> bool: return _on("res://menu.tscn"), "the menu after leaving"):
+		return false
+	if not current_scene.get_node("%Worlds").visible:
+		_fail("leaving should go back to the world list")
+		return false
+	return true
+
+
+## Whether the scene at `path` is showing. (By path: the test compiles
+## before the Net autoload exists, so it can't name the screens' classes.)
+func _on(path: String) -> bool:
+	return current_scene != null and current_scene.scene_file_path == path
+
+
+## Waits until `check` is true, or fails the test.
+func _until(check: Callable, what: String) -> bool:
+	var deadline := Time.get_ticks_msec() + WAIT_MSEC
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		if check.call():
+			return true
+	var status: Label = current_scene.get_node_or_null("%Status") if current_scene else null
+	_fail("waited for %s%s" % [what, ": " + status.text if status and status.text else ""])
+	return false
 
 
 func _colonist(id: int) -> Dictionary:

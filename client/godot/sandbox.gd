@@ -1,6 +1,6 @@
-# Dev view: a generated map with colonists, a camera, speed keys (Space
-# pauses, 1 to 3 pick the speed), and a small panel to pick the seed.
-# Temporary, until menus and networking exist.
+# Offline sandbox: a generated map with colonists, a camera, speed keys
+# (Space pauses, 1 to 3 pick the speed), and a small panel to pick the
+# seed. Opened from the menu; nothing here touches the network.
 extends Node2D
 
 const MAP_SIZE := Vector2i(250, 250)
@@ -22,6 +22,7 @@ func _ready() -> void:
 	_banner.text = info.banner()
 	%GenerateButton.pressed.connect(_on_generate_pressed)
 	%NewMapButton.pressed.connect(_on_new_map_pressed)
+	%BackButton.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://menu.tscn"))
 	_seed_field.text_submitted.connect(func(_text: String) -> void: _on_generate_pressed())
 	_on_new_map_pressed()
 

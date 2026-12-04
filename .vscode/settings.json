@@ -5,6 +5,7 @@
     "ACMR",
     "addrs",
     "allocvec",
+    "autowrap",
     "cdylib",
     "ceili",
     "chacha",

@@ -18,6 +18,8 @@ func _initialize() -> void:
 		return
 	if not _check_net_client():
 		return
+	if not _check_scenes():
+		return
 	print("SMOKE TEST PASSED: ", info.banner())
 	quit(0)
 
@@ -116,6 +118,25 @@ func _check_net_client() -> bool:
 		_fail("joining a missing world should say so, said %s" % [said])
 		return false
 	net.free()
+	return true
+
+
+# The game opens on the menu, and every screen's scene loads with its
+# scripts.
+func _check_scenes() -> bool:
+	var main: String = ProjectSettings.get_setting("application/run/main_scene")
+	if main != "res://menu.tscn":
+		_fail("the game should open on the menu, opens %s" % main)
+		return false
+	if ProjectSettings.get_setting("autoload/Net", "") != "*res://net.tscn":
+		_fail("NetClient should be the autoload Net")
+		return false
+	for path in ["res://menu.tscn", "res://world.tscn", "res://sandbox.tscn", "res://net.tscn"]:
+		var scene := load(path) as PackedScene
+		if scene == null or not scene.can_instantiate():
+			_fail("%s doesn't load" % path)
+			return false
+		scene.instantiate().free()
 	return true
 
 

@@ -12,8 +12,12 @@ config_version=5
 
 config/name="Wyrmwire"
 config/description="Old magic. New machines. A living world."
-run/main_scene="res://main.tscn"
+run/main_scene="res://menu.tscn"
 config/features=PackedStringArray("4.7")
+
+[autoload]
+
+Net="*res://net.tscn"
 
 [input]
 
