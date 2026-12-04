@@ -9,6 +9,7 @@ use wyrmwire_sim::map::MapError;
 use wyrmwire_sim::map_sim::MapSim;
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
 use wyrmwire_sim::net::NetError;
+use wyrmwire_sim::save::{MapSave, SaveError};
 use wyrmwire_sim::speed::{GameSpeed, TickClock};
 use wyrmwire_sim::terrain::TerrainDefs;
 
@@ -53,6 +54,8 @@ pub enum ToMap {
         client: ClientId,
         command: WireCommand,
     },
+    /// Take a save, between ticks.
+    Save,
 }
 
 /// Messages from a map, in the order they happened.
@@ -68,6 +71,8 @@ pub enum FromMap {
     },
     /// A command the map refused, for the log.
     CommandRefused { client: ClientId, error: NetError },
+    /// The save asked for.
+    Save(MapSave),
 }
 
 /// Why a map couldn't be made.
@@ -77,6 +82,8 @@ pub enum MapHostError {
     Data(#[from] DataError),
     #[error("map: {0}")]
     Map(#[from] MapError),
+    #[error("the saved world: {0}")]
+    Save(#[from] SaveError),
 }
 
 /// One map, run by the server.
@@ -106,8 +113,26 @@ impl MapHost {
         })
     }
 
+    /// The map from a save, run at `speed`.
+    pub fn from_save(save: &MapSave, speed: GameSpeed) -> Result<Self, MapHostError> {
+        let mut sim = MapSim::load(save, TerrainDefs::builtin())?;
+        // As for a new map: updates start from here.
+        sim.tick_update();
+        Ok(Self {
+            sim,
+            clock: TickClock::new(speed),
+            joining: Vec::new(),
+            pending: Vec::new(),
+        })
+    }
+
     pub fn sim(&self) -> &MapSim {
         &self.sim
+    }
+
+    /// The map's state to save: see [`MapSim::take_save`].
+    pub fn take_save(&mut self) -> MapSave {
+        self.sim.take_save()
     }
 
     pub fn handle(&mut self, message: ToMap) {
@@ -117,6 +142,10 @@ impl MapHost {
                 if let Err(error) = self.sim.submit_wire(command) {
                     self.pending.push(FromMap::CommandRefused { client, error });
                 }
+            }
+            ToMap::Save => {
+                let save = self.sim.take_save();
+                self.pending.push(FromMap::Save(save));
             }
         }
     }
@@ -192,6 +221,24 @@ mod tests {
         assert_eq!((snapshot.width, snapshot.height), (70, 40));
         assert_eq!(snapshot.colonists.len(), STARTING_COLONISTS);
         assert_eq!(snapshot.tick, 0);
+    }
+
+    #[test]
+    fn a_save_is_taken_between_ticks_and_loads_as_the_map() {
+        let mut host = host();
+        host.advance(ms(500));
+        host.handle(ToMap::Save);
+        let save = host
+            .advance(ms(0))
+            .into_iter()
+            .find_map(|m| match m {
+                FromMap::Save(save) => Some(save),
+                _ => None,
+            })
+            .expect("a save");
+        assert_eq!(save.tick, host.sim().tick());
+        let loaded = MapHost::from_save(&save, GameSpeed::Normal).unwrap();
+        assert_eq!(loaded.sim().state_hash(), host.sim().state_hash());
     }
 
     #[test]

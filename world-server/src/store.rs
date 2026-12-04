@@ -4,7 +4,7 @@
 
 mod postgres;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use thiserror::Error;
 use wyrmwire_sim::map::ChunkPos;
@@ -51,6 +51,17 @@ pub trait WorldStore: Send + Sync {
 
     /// Writes a save's changes, all or nothing.
     fn save(&self, changes: &WorldChanges) -> impl Future<Output = Result<(), StoreError>> + Send;
+}
+
+/// A shared store, so a test can look at what a server saved.
+impl<S: WorldStore> WorldStore for Arc<S> {
+    fn load(&self) -> impl Future<Output = Result<Option<SavedWorld>, StoreError>> + Send {
+        (**self).load()
+    }
+
+    fn save(&self, changes: &WorldChanges) -> impl Future<Output = Result<(), StoreError>> + Send {
+        (**self).save(changes)
+    }
 }
 
 /// A store in memory, for tests and for running without a database.

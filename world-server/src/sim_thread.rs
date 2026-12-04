@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use rayon::ThreadPool;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
+use crate::map_host::MapHost;
 pub use crate::map_host::{ClientId, FromMap, ToMap};
-use crate::map_host::{MapHost, MapHostError, WorldSettings};
 
 /// How long the clock thread waits for messages between turns.
 const TURN: Duration = Duration::from_millis(5);
@@ -17,8 +17,6 @@ const TURN: Duration = Duration::from_millis(5);
 /// Why the simulation couldn't start.
 #[derive(Debug, thiserror::Error)]
 pub enum SimError {
-    #[error(transparent)]
-    Map(#[from] MapHostError),
     #[error("couldn't start the simulation threads: {0}")]
     Pool(#[from] rayon::ThreadPoolBuildError),
     #[error("couldn't start the clock thread: {0}")]
@@ -34,9 +32,8 @@ pub struct SimThread {
 }
 
 impl SimThread {
-    /// Makes the map and starts running it on a pool of `threads` threads.
-    pub fn spawn(settings: &WorldSettings, threads: usize) -> Result<Self, SimError> {
-        let host = MapHost::new(settings)?;
+    /// Starts running the map on a pool of `threads` threads.
+    pub fn spawn(host: MapHost, threads: usize) -> Result<Self, SimError> {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
             .thread_name(|i| format!("sim-{i}"))
@@ -124,18 +121,19 @@ mod tests {
     use std::time::Duration;
     use wyrmwire_sim::speed::GameSpeed;
 
-    fn settings() -> WorldSettings {
-        WorldSettings {
+    fn host() -> MapHost {
+        MapHost::new(&WorldSettings {
             seed: 1,
             map_width: 64,
             map_height: 64,
             speed: GameSpeed::Normal,
-        }
+        })
+        .unwrap()
     }
 
     #[tokio::test]
     async fn the_map_ticks_and_answers_joins() {
-        let mut sim = SimThread::spawn(&settings(), 2).unwrap();
+        let mut sim = SimThread::spawn(host(), 2).unwrap();
         sim.send(ToMap::Join(ClientId(5)));
         let joined = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
@@ -158,7 +156,7 @@ mod tests {
 
     #[test]
     fn a_pool_of_the_asked_size_runs_the_maps() {
-        let sim = SimThread::spawn(&settings(), 3).unwrap();
+        let sim = SimThread::spawn(host(), 3).unwrap();
         assert_eq!(sim.pool_threads(), 3);
         sim.stop();
     }
