@@ -7,7 +7,9 @@ use time::macros::datetime;
 use wyrmwire_account_service::accounts::{Accounts, LoginError, RecoverError};
 use wyrmwire_account_service::clock::ManualClock;
 use wyrmwire_account_service::hash::Hasher;
-use wyrmwire_account_service::store::{AccountStore, LockState, NewAccount, PgStore, StoreError};
+use wyrmwire_account_service::store::{
+    AccountKey, AccountStore, LockState, NewAccount, PgStore, StoreError,
+};
 
 fn new_account(username: &str) -> NewAccount {
     NewAccount {
@@ -16,8 +18,12 @@ fn new_account(username: &str) -> NewAccount {
         password_hash: "password hash".to_owned(),
         recovery_code_hashes: vec!["first".to_owned(), "second".to_owned()],
         created_at: datetime!(2026-12-03 12:00 UTC),
+        public_key: KEY,
     }
 }
+
+const KEY: AccountKey = [1; 32];
+const OTHER_KEY: AccountKey = [2; 32];
 
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
@@ -30,6 +36,7 @@ async fn creates_and_finds_accounts(pool: PgPool) {
     assert_eq!(found.password_hash, "password hash");
     assert_eq!(found.login, LockState::default());
     assert_eq!(found.recovery, LockState::default());
+    assert_eq!(found.public_key, Some(KEY));
     assert!(store.find_by_key("nobody").await.unwrap().is_none());
 }
 
@@ -83,19 +90,20 @@ async fn completing_recovery_uses_the_code_once(pool: PgPool) {
     let first = codes[0].id;
     assert!(
         store
-            .complete_recovery(id, first, "new hash".to_owned())
+            .complete_recovery(id, first, "new hash".to_owned(), OTHER_KEY)
             .await
             .unwrap()
     );
     assert!(
         !store
-            .complete_recovery(id, first, "other hash".to_owned())
+            .complete_recovery(id, first, "other hash".to_owned(), KEY)
             .await
             .unwrap()
     );
 
     let found = store.find_by_key("apollo").await.unwrap().unwrap();
     assert_eq!(found.password_hash, "new hash");
+    assert_eq!(found.public_key, Some(OTHER_KEY));
     assert_eq!(found.login, LockState::default());
     assert_eq!(found.recovery, LockState::default());
     let left = store.unused_recovery_codes(id).await.unwrap();
@@ -125,26 +133,37 @@ async fn account_rules_work_on_postgres(pool: PgPool) {
         ManualClock::new(datetime!(2026-12-03 12:00 UTC)),
         Hasher::with_cost(Hasher::MIN_MEMORY_KIB, 1),
     );
-    let signed_up = accounts.sign_up("Apollo", "dragon fire").await.unwrap();
+    let signed_up = accounts
+        .sign_up("Apollo", "dragon fire", KEY)
+        .await
+        .unwrap();
     for _ in 0..5 {
-        let _ = accounts.log_in("Apollo", "wrong secret").await;
+        let _ = accounts.log_in("Apollo", "wrong secret", KEY).await;
     }
     assert!(matches!(
-        accounts.log_in("Apollo", "dragon fire").await,
+        accounts.log_in("Apollo", "dragon fire", KEY).await,
         Err(LoginError::Locked { .. })
     ));
 
     let code = signed_up.recovery_codes[0].as_str();
     accounts
-        .recover("Apollo", code, "new secret")
+        .recover("Apollo", code, "new secret", OTHER_KEY)
         .await
         .unwrap();
     assert!(matches!(
-        accounts.recover("Apollo", code, "newer secret").await,
+        accounts.recover("Apollo", code, "newer secret", KEY).await,
         Err(RecoverError::InvalidCredentials)
     ));
-    assert_eq!(
-        accounts.log_in("apollo", "new secret").await.unwrap(),
-        signed_up.account_id
-    );
+    let logged_in = accounts.log_in("apollo", "new secret", KEY).await.unwrap();
+    assert_eq!(logged_in.id, signed_up.account_id);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn replaces_the_public_key(pool: PgPool) {
+    let store = PgStore::new(pool);
+    let id = store.create_account(new_account("Apollo")).await.unwrap();
+    store.set_public_key(id, OTHER_KEY).await.unwrap();
+    let found = store.find_by_key("apollo").await.unwrap().unwrap();
+    assert_eq!(found.public_key, Some(OTHER_KEY));
 }

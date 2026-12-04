@@ -5,8 +5,8 @@ use sqlx::{PgPool, Postgres, Transaction};
 use time::OffsetDateTime;
 
 use super::{
-    AccountId, AccountRecord, AccountStore, LockState, NewAccount, RecoveryCodeId, StoreError,
-    StoredCode,
+    AccountId, AccountKey, AccountRecord, AccountStore, LockState, NewAccount, RecoveryCodeId,
+    StoreError, StoredCode,
 };
 
 /// Keeps accounts in PostgreSQL.
@@ -38,6 +38,7 @@ struct AccountRow {
     login_locked_until: Option<OffsetDateTime>,
     recovery_failures: i32,
     recovery_locked_until: Option<OffsetDateTime>,
+    public_key: Option<Vec<u8>>,
 }
 
 impl AccountRow {
@@ -48,6 +49,8 @@ impl AccountRow {
             password_hash: self.password_hash,
             login: lock_state(self.login_failures, self.login_locked_until),
             recovery: lock_state(self.recovery_failures, self.recovery_locked_until),
+            // The column only holds 32-byte keys.
+            public_key: self.public_key.and_then(|key| key.try_into().ok()),
         }
     }
 }
@@ -89,14 +92,15 @@ impl AccountStore for PgStore {
     async fn create_account(&self, account: NewAccount) -> Result<AccountId, StoreError> {
         let mut tx = self.pool.begin().await.map_err(backend)?;
         let id: i64 = sqlx::query_scalar(
-            "INSERT INTO accounts (username, username_key, password_hash, created_at)
-             VALUES ($1, $2, $3, $4)
+            "INSERT INTO accounts (username, username_key, password_hash, created_at, public_key)
+             VALUES ($1, $2, $3, $4, $5)
              RETURNING id",
         )
         .bind(&account.username)
         .bind(&account.username_key)
         .bind(&account.password_hash)
         .bind(account.created_at)
+        .bind(&account.public_key[..])
         .fetch_one(&mut *tx)
         .await
         .map_err(|err| match err.as_database_error() {
@@ -113,7 +117,7 @@ impl AccountStore for PgStore {
         let row: Option<AccountRow> = sqlx::query_as(
             "SELECT id, username, password_hash,
                     login_failures, login_locked_until,
-                    recovery_failures, recovery_locked_until
+                    recovery_failures, recovery_locked_until, public_key
              FROM accounts WHERE username_key = $1",
         )
         .bind(username_key)
@@ -149,6 +153,16 @@ impl AccountStore for PgStore {
         Ok(())
     }
 
+    async fn set_public_key(&self, id: AccountId, key: AccountKey) -> Result<(), StoreError> {
+        sqlx::query("UPDATE accounts SET public_key = $2 WHERE id = $1")
+            .bind(id.0)
+            .bind(&key[..])
+            .execute(&self.pool)
+            .await
+            .map_err(backend)?;
+        Ok(())
+    }
+
     async fn unused_recovery_codes(&self, id: AccountId) -> Result<Vec<StoredCode>, StoreError> {
         let rows: Vec<(i64, String)> = sqlx::query_as(
             "SELECT id, code_hash FROM recovery_codes
@@ -173,6 +187,7 @@ impl AccountStore for PgStore {
         id: AccountId,
         code: RecoveryCodeId,
         password_hash: String,
+        public_key: AccountKey,
     ) -> Result<bool, StoreError> {
         let mut tx = self.pool.begin().await.map_err(backend)?;
         // Only one request can flip `used`, so a code can't be used twice.
@@ -189,13 +204,14 @@ impl AccountStore for PgStore {
             return Ok(false);
         }
         sqlx::query(
-            "UPDATE accounts SET password_hash = $2,
+            "UPDATE accounts SET password_hash = $2, public_key = $3,
                  login_failures = 0, login_locked_until = NULL,
                  recovery_failures = 0, recovery_locked_until = NULL
              WHERE id = $1",
         )
         .bind(id.0)
         .bind(password_hash)
+        .bind(&public_key[..])
         .execute(&mut *tx)
         .await
         .map_err(backend)?;

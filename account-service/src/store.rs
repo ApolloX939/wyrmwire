@@ -15,6 +15,9 @@ use time::OffsetDateTime;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AccountId(pub i64);
 
+/// An account's Noise public key.
+pub type AccountKey = [u8; 32];
+
 /// A recovery code's database ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RecoveryCodeId(pub i64);
@@ -36,6 +39,7 @@ pub struct NewAccount {
     pub password_hash: String,
     pub recovery_code_hashes: Vec<String>,
     pub created_at: OffsetDateTime,
+    pub public_key: AccountKey,
 }
 
 /// Failed attempts in a row, and when a lockout ends.
@@ -53,6 +57,8 @@ pub struct AccountRecord {
     pub password_hash: String,
     pub login: LockState,
     pub recovery: LockState,
+    /// None only for accounts made before keys were registered.
+    pub public_key: Option<AccountKey>,
 }
 
 /// Why the store couldn't do something.
@@ -93,20 +99,28 @@ pub trait AccountStore: Send + Sync {
         lock: LockState,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
 
+    /// Replaces the account's Noise public key.
+    fn set_public_key(
+        &self,
+        id: AccountId,
+        key: AccountKey,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
     /// The account's recovery codes that haven't been used.
     fn unused_recovery_codes(
         &self,
         id: AccountId,
     ) -> impl Future<Output = Result<Vec<StoredCode>, StoreError>> + Send;
 
-    /// In one step: marks the code used, sets the new password hash, and
-    /// clears both lockouts. Returns `false` and changes nothing if the code
-    /// was already used.
+    /// In one step: marks the code used, sets the new password hash and
+    /// public key, and clears both lockouts. Returns `false` and changes
+    /// nothing if the code was already used.
     fn complete_recovery(
         &self,
         id: AccountId,
         code: RecoveryCodeId,
         password_hash: String,
+        public_key: AccountKey,
     ) -> impl Future<Output = Result<bool, StoreError>> + Send;
 
     /// Replaces all of the account's recovery codes, used or not.
@@ -198,6 +212,7 @@ impl AccountStore for InMemoryStore {
                 password_hash: account.password_hash,
                 login: LockState::default(),
                 recovery: LockState::default(),
+                public_key: Some(account.public_key),
             },
             username_key: account.username_key,
             codes,
@@ -222,6 +237,10 @@ impl AccountStore for InMemoryStore {
         self.with_account(id, |a| a.record.recovery = lock)
     }
 
+    async fn set_public_key(&self, id: AccountId, key: AccountKey) -> Result<(), StoreError> {
+        self.with_account(id, |a| a.record.public_key = Some(key))
+    }
+
     async fn unused_recovery_codes(&self, id: AccountId) -> Result<Vec<StoredCode>, StoreError> {
         self.with_account(id, |a| {
             a.codes
@@ -240,6 +259,7 @@ impl AccountStore for InMemoryStore {
         id: AccountId,
         code: RecoveryCodeId,
         password_hash: String,
+        public_key: AccountKey,
     ) -> Result<bool, StoreError> {
         self.with_account(id, |a| {
             let Some(stored) = a.codes.iter_mut().find(|c| c.id == code && !c.used) else {
@@ -247,6 +267,7 @@ impl AccountStore for InMemoryStore {
             };
             stored.used = true;
             a.record.password_hash = password_hash;
+            a.record.public_key = Some(public_key);
             a.record.login = LockState::default();
             a.record.recovery = LockState::default();
             true
