@@ -30,13 +30,16 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - Built the world server hosting one generated map: config and key file, joining and control, the map on the rayon pool, the network loop over the transport, and the binary. Tested with unit tests, in-process end-to-end tests over localhost, and tests of the real binary; benchmarked.
 - Commands from the network are checked before they reach the sim (unknown terrain or colonists are refused).
 - Checks login tickets: the account service's key in the config, the connection's proven key, and this server's key. An account joining again takes over its older connection's place.
+- Decided how the world is saved: exactly (searches in progress included), rows per chunk and colonist with postcard records, every minute and on a clean stop, the saved world winning over the config, and the database optional.
+- Built saving: the sim's save and load, the saver, the in-memory and PostgreSQL stores, saving in the server and the binary, and the dev configs. Tested with unit tests, a save-load determinism test, database tests, the binary saving and loading again, and benchmarks.
 
 ## Next
 
 - Review the decisions and summary.
 - Get the account service's key from registration instead of the config; drop the dev setting from real deployments.
 - Console commands, including a graceful stop on Windows from the console.
-- Saving the world to PostgreSQL.
+- Immediate saves for important events, once those events exist.
+- Backups: the built-in command and scheduled backups.
 - Several maps on the pool.
 
 ## Log
@@ -50,3 +53,4 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - 2026-12-03: Answered colonist movement questions; built pathfinding and colonists.
 - 2026-12-03: Answered hosting questions; the world server now hosts a generated map that players join over the network.
 - 2026-12-03: Checked login tickets when players join.
+- 2026-12-04: Answered saving questions; the world is now saved to PostgreSQL and loaded at startup.

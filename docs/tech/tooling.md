@@ -45,7 +45,7 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
   - `test-all`: format check, clippy, Rust tests, and the Godot smoke test,
   - `godot-smoke`: builds the extension and checks, in headless mode, that Godot loads it and its scenes,
   - `godot-online`: in headless mode, signs up a new account on the running dev services, joins the dev world, and plays it, then logs in, joins, and leaves again through the screens (start `run-account` and `run-world`, or `dev-up`, first; each run adds an account),
-  - `run-world`, `run-account`, `run-client` (`run-account` uses `dev/account-service.local.toml`, which points at the dev stack's PostgreSQL and keeps its keys in git-ignored files in `dev/`; `run-world` uses `dev/world-server.local.toml`; both use the checked-in dev keys in `dev/keys/`, so the dev world checks real tickets),
+  - `run-world`, `run-account`, `run-client` (`run-account` uses `dev/account-service.local.toml`, which points at the dev stack's PostgreSQL and keeps its keys in git-ignored files in `dev/`; `run-world` uses `dev/world-server.local.toml`, which saves the world to the dev stack's `wyrmwire_world` database; both use the checked-in dev keys in `dev/keys/`, so the dev world checks real tickets),
   - `dev-up` and `dev-down`: the Docker dev stack,
   - `deny`: the dependency audit,
   - `test-db`: all Rust tests, including the database tests,
