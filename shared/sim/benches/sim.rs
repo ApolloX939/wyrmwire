@@ -240,6 +240,187 @@ fn working(c: &mut Criterion) {
     group.finish();
 }
 
+/// A generated map with 30 colonists. The benchmarks only mark stacks
+/// for hauling, so hauling is the only work.
+fn haulers() -> MapSim {
+    let (defs, map) = generated(250);
+    let mut sim = MapSim::new(map, defs, 42, 1);
+    for i in 0..30 {
+        sim.spawn_colonist("Ash", TilePos::new(10 + i * 7, 10));
+    }
+    sim
+}
+
+/// The top-left corner of the first `side` by `side` square, row by row
+/// from the top, whose ground is all dry and walkable (trees may stand on
+/// it; stockpiles skip them), and that doesn't overlap `avoid` (a square
+/// of the same size).
+fn open_square(sim: &MapSim, side: i32, avoid: Option<(i32, i32)>) -> (i32, i32) {
+    let map = sim.map();
+    let open = |x: i32, y: i32| {
+        let pos = TilePos::new(x, y);
+        map.terrain(pos).is_some_and(|t| {
+            let def = sim.defs().terrain.get(t);
+            def.passable && !def.water
+        })
+    };
+    for y in (0..250 - side).step_by(5) {
+        for x in (0..250 - side).step_by(5) {
+            let apart =
+                avoid.is_none_or(|(ax, ay)| (x - ax).abs() >= side || (y - ay).abs() >= side);
+            if apart && (y..y + side).all(|y| (x..x + side).all(|x| open(x, y))) {
+                return (x, y);
+            }
+        }
+    }
+    panic!("no open {side} by {side} square");
+}
+
+fn zone(sim: &mut MapSim, from: (i32, i32), to: (i32, i32), add: bool) {
+    sim.submit(Command::Zone {
+        from: TilePos::new(from.0, from.1),
+        to: TilePos::new(to.0, to.1),
+        add,
+    });
+}
+
+/// Drops `stacks` stacks of stone or wood (1 to 60 each) at random
+/// tiles in the rectangle, and marks the rectangle for hauling.
+fn scatter(sim: &mut MapSim, rng: &mut SimRng, stacks: u32, from: (i32, i32), to: (i32, i32)) {
+    let items = [
+        sim.defs().items.id_of("stone").unwrap(),
+        sim.defs().items.id_of("wood").unwrap(),
+    ];
+    for _ in 0..stacks {
+        let pos = TilePos::new(
+            from.0 + rng.below((to.0 - from.0 + 1) as u64) as i32,
+            from.1 + rng.below((to.1 - from.1 + 1) as u64) as i32,
+        );
+        let item = items[rng.below(2) as usize];
+        let _ = sim.drop_items(pos, item, 1 + rng.below(60) as u32);
+    }
+    sim.submit(Command::Mark {
+        from: TilePos::new(from.0, from.1),
+        to: TilePos::new(to.0, to.1),
+        tool: MarkTool::Haul,
+    });
+}
+
+/// Checks a benchmark's setup: whether colonists are hauling.
+fn assert_hauling(sim: &MapSim, hauling: bool) {
+    let busy = sim.colonists().iter().any(|c| c.job.is_some());
+    assert_eq!(busy, hauling, "colonists hauling: {busy}");
+}
+
+fn hauling(c: &mut Criterion) {
+    let mut group = c.benchmark_group("tick_hauling");
+    // The usual: colonists picking up marked stacks and filling a
+    // stockpile. Every 500 ticks the stockpile moves, and what's in the
+    // old one is marked to haul to the new one, so hauling never runs out.
+    group.bench_function("30_hauling", |b| {
+        let mut sim = haulers();
+        let mut rng = SimRng::new(3);
+        let a = open_square(&sim, 16, None);
+        let b2 = open_square(&sim, 16, Some(a));
+        let piles = [a, b2].map(|(x, y)| ((x, y), (x + 15, y + 15)));
+        zone(&mut sim, piles[0].0, piles[0].1, true);
+        scatter(&mut sim, &mut rng, 200, (0, 0), (249, 249));
+        sim.run(20);
+        assert_hauling(&sim, true);
+        let (mut ticks, mut pile) = (0, 0);
+        b.iter(|| {
+            ticks += 1;
+            if ticks % 500 == 0 {
+                let (old, new) = (piles[pile], piles[1 - pile]);
+                zone(&mut sim, old.0, old.1, false);
+                zone(&mut sim, new.0, new.1, true);
+                sim.submit(Command::Mark {
+                    from: TilePos::new(old.0.0, old.0.1),
+                    to: TilePos::new(old.1.0, old.1.1),
+                    tool: MarkTool::Haul,
+                });
+                pile = 1 - pile;
+            }
+            sim.step();
+        });
+    });
+    // A big stockpile (the top 200 rows), so each search counts the room
+    // in 50,000 tiles. Stacks keep coming in the rows below it.
+    group.bench_function("30_hauling_big_stockpile", |b| {
+        let mut sim = haulers();
+        let mut rng = SimRng::new(3);
+        zone(&mut sim, (0, 0), (249, 199), true);
+        scatter(&mut sim, &mut rng, 200, (0, 200), (249, 249));
+        sim.run(20);
+        assert_hauling(&sim, true);
+        let mut ticks = 0;
+        b.iter(|| {
+            ticks += 1;
+            if ticks % 500 == 0 {
+                scatter(&mut sim, &mut rng, 100, (0, 200), (249, 249));
+            }
+            sim.step();
+        });
+    });
+    // The worst case: marked stacks everywhere but no room for them, in a
+    // stockpile full of stone (nothing marked is stone) and an empty one
+    // walled in where nobody can reach, and a change every tick that makes
+    // every colonist look again.
+    group.bench_function("30_no_room_searching_every_tick", |b| {
+        let mut sim = haulers();
+        let stone = sim.defs().items.id_of("stone").unwrap();
+        let wood = sim.defs().items.id_of("wood").unwrap();
+        let wall = sim.defs().terrain.id_of("rock_wall").unwrap();
+        // 12 by 12 squares: a 10 by 10 stockpile, walled in for the second.
+        let (fx, fy) = open_square(&sim, 12, None);
+        let (wx, wy) = open_square(&sim, 12, Some((fx, fy)));
+        zone(&mut sim, (fx + 1, fy + 1), (fx + 10, fy + 10), true);
+        zone(&mut sim, (wx + 1, wy + 1), (wx + 10, wy + 10), true);
+        sim.step();
+        for y in fy + 1..fy + 11 {
+            for x in fx + 1..fx + 11 {
+                let pos = TilePos::new(x, y);
+                if sim.map().zoned(pos) {
+                    // An empty tile takes a whole stack itself.
+                    let _ = sim.drop_items(pos, stone, 75);
+                }
+            }
+        }
+        for i in 0..12 {
+            for pos in [
+                TilePos::new(wx + i, wy),
+                TilePos::new(wx + i, wy + 11),
+                TilePos::new(wx, wy + i),
+                TilePos::new(wx + 11, wy + i),
+            ] {
+                sim.submit(Command::SetTerrain { pos, terrain: wall });
+            }
+        }
+        let mut rng = SimRng::new(3);
+        for _ in 0..300 {
+            let pos = TilePos::new(rng.below(250) as i32, rng.below(250) as i32);
+            let _ = sim.drop_items(pos, wood, 1 + rng.below(60) as u32);
+        }
+        sim.submit(Command::Mark {
+            from: TilePos::new(0, 0),
+            to: TilePos::new(249, 249),
+            tool: MarkTool::Haul,
+        });
+        sim.run(20);
+        assert_hauling(&sim, false);
+        let mut flip = false;
+        b.iter(|| {
+            flip = !flip;
+            sim.submit(Command::SetTerrain {
+                pos: TilePos::new(0, 0),
+                terrain: if flip { ROCK } else { GRASS },
+            });
+            sim.step();
+        });
+    });
+    group.finish();
+}
+
 /// A generated map with `colonists` colonists walking to random places,
 /// already a few ticks into their walks.
 fn busy_sim(size: u32, colonists: u32) -> MapSim {
@@ -411,6 +592,7 @@ criterion_group!(
     pathfinding,
     walking,
     working,
+    hauling,
     net,
     rng,
     saving
