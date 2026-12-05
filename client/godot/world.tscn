@@ -4,6 +4,8 @@
 [ext_resource type="Script" path="res://camera.gd" id="2"]
 [ext_resource type="Script" path="res://colonist_layer.gd" id="3"]
 [ext_resource type="Script" path="res://item_layer.gd" id="4"]
+[ext_resource type="Script" path="res://mark_layer.gd" id="5"]
+[ext_resource type="PackedScene" path="res://work_hud.tscn" id="6"]
 
 [node name="World" type="Node2D"]
 script = ExtResource("1")
@@ -15,7 +17,12 @@ script = ExtResource("4")
 map_view = NodePath("../MapView")
 
 [node name="Colonists" type="Node2D" parent="." node_paths=PackedStringArray("map_view")]
+z_index = 1
 script = ExtResource("3")
+map_view = NodePath("../MapView")
+
+[node name="Marks" type="Node2D" parent="." node_paths=PackedStringArray("map_view")]
+script = ExtResource("5")
 map_view = NodePath("../MapView")
 
 [node name="Camera" type="Camera2D" parent="."]
@@ -50,3 +57,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 layout_mode = 2
 text = "Leave"
+
+[node name="WorkHud" parent="." node_paths=PackedStringArray("map_view", "marks") instance=ExtResource("6")]
+map_view = NodePath("../MapView")
+marks = NodePath("../Marks")

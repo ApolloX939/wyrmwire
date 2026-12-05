@@ -6,7 +6,7 @@ use bevy_ecs::prelude::*;
 use thiserror::Error;
 use wyrmwire_protocol::{
     ChunkError, MapSnapshot, NO_PLANT, TickUpdate, Tile, WireChunk, WireColonist, WireCommand,
-    WireJob, WireMark, WireMotion, WireStack, WireTool,
+    WireJob, WireMark, WireMotion, WireProgress, WireStack, WireTool,
 };
 
 use crate::colonist::{Name, Position, Walker};
@@ -16,7 +16,7 @@ use crate::map::{CHUNK_TILES, ChunkLayers, ChunkPos, MapError, TileMap, TilePos}
 use crate::map_sim::{ColonistId, ColonistView, Command, MapSim};
 use crate::plant::PlantId;
 use crate::terrain::TerrainId;
-use crate::work::{Job, MAX_PRIORITY, Mark, MarkTool, WORK_TYPES, WorkType, Worker};
+use crate::work::{Job, MAX_PRIORITY, Mark, MarkTool, WORK_TYPES, WorkState, WorkType, Worker};
 
 /// Why a message from the network was refused.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -178,6 +178,16 @@ impl MapSim {
                 .map(WireColonist::from)
                 .collect(),
             numbered_priorities: self.numbered_priorities(),
+            work_progress: self
+                .world
+                .resource::<WorkState>()
+                .progress
+                .iter()
+                .map(|(&tile, &done)| WireProgress {
+                    tile: tile.into(),
+                    done,
+                })
+                .collect(),
         }
     }
 
@@ -214,6 +224,15 @@ impl MapSim {
             }
         }
         self.world.clear_trackers();
+        let mut work = self.world.resource_mut::<WorkState>();
+        let changed = std::mem::take(&mut work.progress_changed);
+        let work_progress = changed
+            .into_iter()
+            .map(|tile| WireProgress {
+                tile: tile.into(),
+                done: work.progress.get(&tile).copied().unwrap_or(0),
+            })
+            .collect();
         TickUpdate {
             tick: self.tick(),
             chunks,
@@ -222,6 +241,7 @@ impl MapSim {
             // Colonists can't be removed yet.
             removed_colonists: Vec::new(),
             numbered_priorities: self.numbered_priorities(),
+            work_progress,
         }
     }
 
@@ -880,6 +900,7 @@ mod tests {
             chunks,
             colonists: Vec::new(),
             numbered_priorities: false,
+            work_progress: Vec::new(),
         }
     }
 
@@ -961,6 +982,48 @@ mod tests {
         assert_eq!(view.job.unwrap().target, TilePos::new(40, 3));
         // A new job sends the colonist in full.
         assert!(sim.tick_update().colonists.iter().any(|c| c.id == ash.0));
+    }
+
+    #[test]
+    fn work_progress_is_sent_as_it_changes() {
+        let defs = Defs::builtin();
+        let mut map = TileMap::new(40, 40, TerrainId(0)).unwrap();
+        let wall = TilePos::new(5, 3);
+        map.set_terrain(wall, defs.terrain.id_of("rock_wall").unwrap());
+        let mut sim = MapSim::new(map, defs, 42, 7);
+        sim.spawn_colonist("Ash", TilePos::new(4, 3)).unwrap();
+        sim.submit(Command::Mark {
+            from: wall,
+            to: wall,
+            tool: MarkTool::Mine,
+        });
+        sim.run(3);
+        let first = sim.tick_update();
+        assert_eq!(first.work_progress.len(), 1);
+        assert_eq!(first.work_progress[0].tile, wall.into());
+        let done = first.work_progress[0].done;
+        assert!(done > 0);
+        sim.step();
+        assert_eq!(
+            sim.tick_update().work_progress,
+            [WireProgress {
+                tile: wall.into(),
+                done: done + 1
+            }]
+        );
+        assert_eq!(sim.snapshot().work_progress[0].done, done + 1);
+        // Finished: the tile has no work left on it.
+        sim.run(300);
+        let last = sim.tick_update();
+        assert_eq!(
+            last.work_progress,
+            [WireProgress {
+                tile: wall.into(),
+                done: 0
+            }]
+        );
+        assert!(sim.snapshot().work_progress.is_empty());
+        assert!(sim.tick_update().work_progress.is_empty());
     }
 
     #[test]

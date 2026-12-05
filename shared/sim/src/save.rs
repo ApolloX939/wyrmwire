@@ -191,6 +191,7 @@ impl MapSim {
             progress: state.work_progress.into_iter().collect(),
             blocked: state.blocked.into_iter().collect(),
             version: state.work_version,
+            progress_changed: Default::default(),
         });
         for (id, bytes) in &save.colonists {
             let colonist: ColonistRecord = read(bytes)?;

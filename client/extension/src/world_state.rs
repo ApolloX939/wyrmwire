@@ -2,10 +2,12 @@
 //! snapshot, then kept up to date by each tick update. Remembers which
 //! chunks changed, so only those are redrawn.
 
+use std::collections::BTreeMap;
+
 use thiserror::Error;
-use wyrmwire_protocol::{MapSnapshot, TickUpdate};
+use wyrmwire_protocol::{MapSnapshot, TickUpdate, WireProgress};
 use wyrmwire_sim::data::Defs;
-use wyrmwire_sim::map::{ChunkPos, TileMap};
+use wyrmwire_sim::map::{ChunkPos, TileMap, TilePos};
 use wyrmwire_sim::map_sim::{ColonistId, ColonistView};
 use wyrmwire_sim::net::NetError;
 
@@ -19,6 +21,8 @@ pub enum StateError {
     OutOfStep { last: u64, got: u64 },
     #[error("the server moved colonist {0}, which this client doesn't know")]
     UnknownColonist(u32),
+    #[error("the server sent work progress for tile {x}, {y}, off the map")]
+    ProgressOffMap { x: i32, y: i32 },
 }
 
 /// A world server's map as this client knows it.
@@ -27,6 +31,8 @@ pub struct WorldState {
     map: TileMap,
     colonists: Vec<ColonistView>,
     numbered_priorities: bool,
+    /// Work done so far on tiles that have any, in ticks.
+    progress: BTreeMap<TilePos, u32>,
     tick: u64,
     changed: Vec<ChunkPos>,
 }
@@ -38,6 +44,8 @@ impl WorldState {
         let changed = (0..map.chunks_high())
             .flat_map(|y| (0..map.chunks_wide()).map(move |x| ChunkPos { x, y }))
             .collect();
+        let mut progress = BTreeMap::new();
+        apply_progress(&map, &mut progress, &snapshot.work_progress)?;
         Ok(Self {
             map,
             colonists: snapshot
@@ -47,6 +55,7 @@ impl WorldState {
                 .map(ColonistView::try_from)
                 .collect::<Result<_, _>>()?,
             numbered_priorities: snapshot.numbered_priorities,
+            progress,
             tick: snapshot.tick,
             changed,
         })
@@ -85,6 +94,7 @@ impl WorldState {
         self.colonists
             .retain(|c| !update.removed_colonists.contains(&c.id.0));
         self.numbered_priorities = update.numbered_priorities;
+        apply_progress(&self.map, &mut self.progress, &update.work_progress)?;
         self.tick = update.tick;
         Ok(())
     }
@@ -102,6 +112,11 @@ impl WorldState {
         self.numbered_priorities
     }
 
+    /// Work done so far on tiles that have any, in ticks.
+    pub fn work_progress(&self) -> &BTreeMap<TilePos, u32> {
+        &self.progress
+    }
+
     /// The last tick applied.
     pub fn tick(&self) -> u64 {
         self.tick
@@ -115,6 +130,29 @@ impl WorldState {
     fn colonist_mut(&mut self, id: u32) -> Option<&mut ColonistView> {
         self.colonists.iter_mut().find(|c| c.id == ColonistId(id))
     }
+}
+
+/// Applies the server's work progress: 0 means none is left.
+fn apply_progress(
+    map: &TileMap,
+    progress: &mut BTreeMap<TilePos, u32>,
+    changes: &[WireProgress],
+) -> Result<(), StateError> {
+    for change in changes {
+        let tile = TilePos::new(change.tile.x, change.tile.y);
+        if !map.contains(tile) {
+            return Err(StateError::ProgressOffMap {
+                x: tile.x,
+                y: tile.y,
+            });
+        }
+        if change.done == 0 {
+            progress.remove(&tile);
+        } else {
+            progress.insert(tile, change.done);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -204,6 +242,31 @@ mod tests {
         assert_eq!(state.map().marks().collect::<Vec<_>>(), marks);
         assert!(server.colonists().iter().any(|c| c.job.is_some()));
         assert_eq!(state.colonists(), &server.colonists()[..]);
+        assert!(!server.work_progress().is_empty());
+        assert_eq!(state.work_progress(), server.work_progress());
+        // Joining now gives the same progress.
+        let late = WorldState::from_snapshot(&server.snapshot(), &defs).unwrap();
+        assert_eq!(late.work_progress(), server.work_progress());
+        // Until it's all done and none is left.
+        for _ in 0..3000 {
+            state.apply(&step(&mut server), &defs).unwrap();
+        }
+        assert_eq!(state.work_progress(), server.work_progress());
+    }
+
+    #[test]
+    fn progress_off_the_map_is_an_error() {
+        let mut server = server();
+        let mut state = joined(&mut server);
+        let mut update = step(&mut server);
+        update.work_progress.push(WireProgress {
+            tile: wyrmwire_protocol::Tile { x: 70, y: 3 },
+            done: 5,
+        });
+        assert_eq!(
+            state.apply(&update, &Defs::builtin()),
+            Err(StateError::ProgressOffMap { x: 70, y: 3 })
+        );
     }
 
     #[test]

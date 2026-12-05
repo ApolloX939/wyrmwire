@@ -268,6 +268,21 @@ impl TileMap {
             .map(|(&(y, x), &mark)| (TilePos::new(x, y), mark))
     }
 
+    /// The marks on the tiles from `from` to `to` (both included), row by
+    /// row.
+    pub fn marks_in(
+        &self,
+        from: TilePos,
+        to: TilePos,
+    ) -> impl Iterator<Item = (TilePos, Mark)> + '_ {
+        let (x0, x1) = (from.x.min(to.x), from.x.max(to.x));
+        let (y0, y1) = (from.y.min(to.y), from.y.max(to.y));
+        self.marks
+            .range((y0, x0)..=(y1, x1))
+            .filter(move |((_, x), _)| (x0..=x1).contains(x))
+            .map(|(&(y, x), &mark)| (TilePos::new(x, y), mark))
+    }
+
     /// A chunk's work marks, by tile index in row order (`y * 32 + x`
     /// inside the chunk), lowest first.
     pub fn chunk_marks(&self, pos: ChunkPos) -> Vec<(u16, Mark)> {
@@ -505,6 +520,19 @@ mod tests {
         assert!(map.set_stack(pos, None));
         assert_eq!(map.stack(pos), None);
         assert!(!map.set_stack(TilePos::new(0, 40), Some(stack)));
+    }
+
+    #[test]
+    fn marks_are_listed_by_rectangle() {
+        let mut map = TileMap::new(40, 40, TerrainId(0)).unwrap();
+        for (x, y) in [(1, 1), (5, 1), (3, 2), (9, 2), (3, 7)] {
+            map.set_mark(TilePos::new(x, y), Some(Mark::Chop));
+        }
+        let found: Vec<TilePos> = map
+            .marks_in(TilePos::new(6, 1), TilePos::new(2, 3))
+            .map(|(pos, _)| pos)
+            .collect();
+        assert_eq!(found, [TilePos::new(5, 1), TilePos::new(3, 2)]);
     }
 
     #[test]

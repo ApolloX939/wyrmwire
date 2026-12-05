@@ -20,6 +20,8 @@ func _initialize() -> void:
 		return
 	if not _check_scenes():
 		return
+	if not await _check_work_hud():
+		return
 	print("SMOKE TEST PASSED: ", info.banner())
 	quit(0)
 
@@ -54,6 +56,8 @@ func _check_map_view() -> bool:
 	if not _check_line_order(view):
 		return false
 	if not _check_items(view):
+		return false
+	if not _check_work(view):
 		return false
 	if view.map_seed() != 42:
 		_fail("expected seed 42, got %s" % view.map_seed())
@@ -147,6 +151,117 @@ func _check_items(view: Node2D) -> bool:
 		_fail("a drop that didn't fit should leave nothing")
 		return false
 	return true
+
+
+# Marks go on walls and trees, colonists take the jobs and work them, and
+# priorities and the numbered mode can be set.
+func _check_work(view: Node2D) -> bool:
+	if view.work_types() != PackedStringArray(["Mining", "Chopping", "Hauling"]):
+		_fail("unexpected work types %s" % view.work_types())
+		return false
+	var first: Dictionary = view.colonists()[0]
+	if first["priorities"] != PackedInt32Array([3, 3, 3]) or first["job_work"] != -1:
+		_fail("a new colonist should have every work checked and no job: %s" % first)
+		return false
+	view.mark(Vector2i(0, 0), Vector2i(69, 39), 0)
+	view.mark(Vector2i(0, 0), Vector2i(69, 39), 1)
+	view.run_ticks(1)
+	var marks: Array = view.marks_in(Vector2i(0, 0), Vector2i(69, 39))
+	if marks.is_empty():
+		_fail("marking the whole map should mark its walls and trees")
+		return false
+	for mark: Dictionary in marks:
+		if not mark["work"] in [0, 1] or mark["done"] != 0.0:
+			_fail("unexpected mark %s" % mark)
+			return false
+	view.run_ticks(60)
+	var working := 0
+	for colonist: Dictionary in view.colonists():
+		if colonist["job_work"] >= 0:
+			working += 1
+	if working == 0:
+		_fail("colonists should have taken jobs")
+		return false
+	var started := 0
+	for mark: Dictionary in view.marks_in(Vector2i(0, 0), Vector2i(69, 39)):
+		if mark["done"] > 0.0:
+			started += 1
+	if started == 0:
+		_fail("work should have started on some marks after 60 ticks")
+		return false
+	view.mark(Vector2i(0, 0), Vector2i(69, 39), 2)
+	view.set_priority(first["id"], 1, 0)
+	view.set_numbered_priorities(true)
+	view.run_ticks(1)
+	if not view.marks_in(Vector2i(0, 0), Vector2i(69, 39)).is_empty():
+		_fail("cancel should clear every mark")
+		return false
+	if view.colonists()[0]["priorities"][1] != 0 or not view.numbered_priorities():
+		_fail("the priority and the numbered mode should be set")
+		return false
+	return true
+
+
+# The sandbox's tool bar follows the tool keys, and the work window's grid
+# sets priorities, as checkboxes and then as numbers. Waits a frame first:
+# the root only joins the tree after _initialize, and the sandbox needs
+# to be in it.
+func _check_work_hud() -> bool:
+	await process_frame
+	var sandbox: Node = (load("res://sandbox.tscn") as PackedScene).instantiate()
+	root.add_child(sandbox)
+	var view: Node2D = sandbox.get_node("MapView")
+	var marks: Node2D = sandbox.get_node("Marks")
+	var hud: CanvasLayer = sandbox.get_node("WorkHud")
+	var chop_button: Button = hud.get_node("%ChopButton")
+	marks._unhandled_input(_action("tool_chop"))
+	if marks.tool != 1 or not chop_button.button_pressed:
+		_fail("the chop key should pick the chop tool and press its button")
+		return false
+	marks._unhandled_input(_action("tool_drop"))
+	if marks.tool != -1 or chop_button.button_pressed:
+		_fail("dropping the tool should leave no tool picked")
+		return false
+	(hud.get_node("%MineButton") as Button).button_pressed = true
+	if marks.tool != 0:
+		_fail("the Mine button should pick the mine tool")
+		return false
+	(hud.get_node("%WorkButton") as Button).button_pressed = true
+	hud._process(0.0)
+	var grid: GridContainer = hud.get_node("%Grid")
+	# A header row and one row per colonist, each a name and 3 cells.
+	if grid.get_child_count() != 16:
+		_fail("expected a 4 by 4 work grid, got %s cells" % grid.get_child_count())
+		return false
+	var chopping := grid.get_child(4 + 2) as CheckBox
+	if chopping == null or not chopping.button_pressed:
+		_fail("the first colonist's chopping cell should be a checked checkbox")
+		return false
+	chopping.button_pressed = false
+	view.run_ticks(1)
+	if view.colonists()[0]["priorities"][1] != 0:
+		_fail("unchecking a cell should turn that work off")
+		return false
+	(hud.get_node("%NumberedCheck") as CheckBox).button_pressed = true
+	hud._process(0.0)
+	var numbered := grid.get_child(4 + 2) as Button
+	if numbered == null or numbered is CheckBox or numbered.text != "-":
+		_fail("in numbered mode, an off cell should be a button showing -")
+		return false
+	numbered.pressed.emit()
+	view.run_ticks(1)
+	if not view.numbered_priorities() or view.colonists()[0]["priorities"][1] != 1:
+		_fail("clicking an off cell should give it priority 1 in numbered mode")
+		return false
+	sandbox.free()
+	return true
+
+
+func _action(action: StringName) -> InputEventAction:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	return event
 
 
 # The network node reads client.toml and offers its worlds. Nothing here

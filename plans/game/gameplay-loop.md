@@ -31,3 +31,4 @@ Design: [docs/game/gameplay-loop.md](../../docs/game/gameplay-loop.md)
 - 2026-12-02: Answered invite distance, speed and pause, ruins, wipe-out rule, and login catch-up.
 - 2026-12-04: Answered the first jobs, priorities, and move-order spreading.
 - 2026-12-04: Answered the work details; colonists now mine and chop marked work on their own (no client tools yet).
+- 2026-12-04: Players can now mark work and set priorities in the client.

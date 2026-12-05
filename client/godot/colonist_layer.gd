@@ -1,8 +1,9 @@
 # Draws colonists over the map and handles selecting and ordering them:
 # click to select, Shift-click to add or remove, drag a box to select
 # several, right-click a tile to send the selection there, or right-drag
-# a line to spread them along it. All controls are input actions, so they
-# can be rebound.
+# a line to spread them along it. A selected colonist with a job shows
+# the work under its name and outlines the job's tile. All controls are
+# input actions, so they can be rebound.
 extends Node2D
 
 const TILE := 32.0
@@ -107,9 +108,16 @@ func _drag_rect() -> Rect2:
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
+	var work_types: PackedStringArray = map_view.work_types()
 	for colonist: Dictionary in map_view.colonists():
 		var id: int = colonist["id"]
 		var center := _center(colonist)
+		var job_work: int = colonist["job_work"]
+		if _selected.has(id) and job_work >= 0:
+			var target := Vector2(colonist["job_target"]) * TILE
+			draw_rect(Rect2(target, Vector2(TILE, TILE)).grow(-5.0), Color.WHITE, false, 1.5)
+			_draw_label(font, center + Vector2(0, RADIUS + 30.0), work_types[job_work], 12,
+				WorkColors.of(job_work))
 		if _selected.has(id):
 			var points := PackedVector2Array([center])
 			for tile: Vector2 in colonist["path"]:
@@ -119,12 +127,7 @@ func _draw() -> void:
 			draw_arc(center, RADIUS + 4.0, 0.0, TAU, 32, Color.WHITE, 2.0)
 		draw_circle(center, RADIUS, COLORS[id % COLORS.size()])
 		draw_arc(center, RADIUS, 0.0, TAU, 32, Color(0, 0, 0, 0.7), 1.5)
-		var name_text: String = colonist["name"]
-		var width := font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		draw_string_outline(font, center + Vector2(-width / 2.0, RADIUS + 16.0), name_text,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.8))
-		draw_string(font, center + Vector2(-width / 2.0, RADIUS + 16.0), name_text,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+		_draw_label(font, center + Vector2(0, RADIUS + 16.0), colonist["name"], 14, Color.WHITE)
 	if _lining and not _selected.is_empty() and _mouse_tile() != _line_start:
 		var slots: Array = map_view.line_slots(_line_start, _mouse_tile(), _selected.size())
 		var ends := PackedVector2Array([
@@ -139,3 +142,12 @@ func _draw() -> void:
 		var box := _drag_rect()
 		draw_rect(box, Color(1, 1, 1, 0.12))
 		draw_rect(box, Color(1, 1, 1, 0.7), false, 1.0)
+
+
+# Text centered on `at`, with a dark outline.
+func _draw_label(font: Font, at: Vector2, text: String, size: int, color: Color) -> void:
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var start := at + Vector2(-width / 2.0, 0)
+	draw_string_outline(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4,
+		Color(0, 0, 0, 0.8))
+	draw_string(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)

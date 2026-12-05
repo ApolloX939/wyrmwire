@@ -1,6 +1,8 @@
 //! One map's full-detail simulation: an ECS world, stepped one tick at a
 //! time, with player commands applied at the start of each tick.
 
+use std::collections::BTreeMap;
+
 use bevy_ecs::prelude::*;
 
 pub use crate::colonist::ColonistId;
@@ -242,6 +244,11 @@ impl MapSim {
     /// Whether work priorities are numbered (or checkboxes).
     pub fn numbered_priorities(&self) -> bool {
         self.world.resource::<WorkState>().numbered
+    }
+
+    /// Work done so far on each tile that has any, in ticks.
+    pub fn work_progress(&self) -> &BTreeMap<TilePos, u32> {
+        &self.world.resource::<WorkState>().progress
     }
 
     /// All colonists, by id.

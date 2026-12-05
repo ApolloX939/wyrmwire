@@ -122,6 +122,8 @@ pub struct MapSnapshot {
     pub colonists: Vec<WireColonist>,
     /// Numbered work priorities instead of checkboxes.
     pub numbered_priorities: bool,
+    /// Every tile with work done on it so far.
+    pub work_progress: Vec<WireProgress>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,6 +139,15 @@ pub struct TickUpdate {
     pub removed_colonists: Vec<u32>,
     /// Numbered work priorities instead of checkboxes.
     pub numbered_priorities: bool,
+    /// Tiles whose work done changed; 0 means none is left.
+    pub work_progress: Vec<WireProgress>,
+}
+
+/// Work done on a tile so far, in ticks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireProgress {
+    pub tile: Tile,
+    pub done: u32,
 }
 
 /// One 32x32 chunk's layers, each run-length encoded row by row.

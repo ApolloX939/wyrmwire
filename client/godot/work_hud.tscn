@@ -1,0 +1,102 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://work_hud.gd" id="1"]
+
+[node name="WorkHud" type="CanvasLayer"]
+script = ExtResource("1")
+
+[node name="ToolBar" type="PanelContainer" parent="."]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -40.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="Row" type="HBoxContainer" parent="ToolBar"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="WorkButton" type="Button" parent="ToolBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Work"
+
+[node name="Separator" type="VSeparator" parent="ToolBar/Row"]
+layout_mode = 2
+
+[node name="MineButton" type="Button" parent="ToolBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Mark rock walls to mine (M)"
+toggle_mode = true
+text = "Mine"
+
+[node name="ChopButton" type="Button" parent="ToolBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Mark trees to chop (C)"
+toggle_mode = true
+text = "Chop"
+
+[node name="CancelButton" type="Button" parent="ToolBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Clear marks (X)"
+toggle_mode = true
+text = "Cancel"
+
+[node name="WorkWindow" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -48.0
+offset_right = 8.0
+offset_bottom = -48.0
+grow_vertical = 0
+
+[node name="Margin" type="MarginContainer" parent="WorkWindow"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="Rows" type="VBoxContainer" parent="WorkWindow/Margin"]
+layout_mode = 2
+
+[node name="Header" type="HBoxContainer" parent="WorkWindow/Margin/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="WorkWindow/Margin/Rows/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Work"
+
+[node name="NumberedCheck" type="CheckBox" parent="WorkWindow/Margin/Rows/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Numbered"
+
+[node name="CloseButton" type="Button" parent="WorkWindow/Margin/Rows/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Close"
+
+[node name="Help" type="Label" parent="WorkWindow/Margin/Rows"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "1 goes first. Click for the next number, right-click for the one before."
+
+[node name="Grid" type="GridContainer" parent="WorkWindow/Margin/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 16
+columns = 4

@@ -53,6 +53,7 @@
     "pathfinding",
     "peekable",
     "Perlin",
+    "posmod",
     "printerr",
     "psql",
     "pycache",

@@ -125,6 +125,9 @@ pub struct WorkState {
     /// Goes up whenever a job might have appeared, so colonists that found
     /// none look again.
     pub version: u64,
+    /// Targets whose progress changed since the last tick update. Only for
+    /// sending: not saved or hashed.
+    pub progress_changed: BTreeSet<TilePos>,
 }
 
 /// The order a colonist looks for work in: checked work types in the
@@ -147,6 +150,12 @@ struct Yield {
     count: u32,
     /// The terrain left after mining; `None` for chopping (the plant goes).
     leaves: Option<TerrainId>,
+}
+
+/// How many ticks of work a mark on a tile takes, if the tile still fits
+/// the mark.
+pub fn work_needed(map: &TileMap, defs: &Defs, mark: Mark, pos: TilePos) -> Option<u32> {
+    yield_of(map, defs, mark, pos).map(|found| found.work)
 }
 
 /// What a mark's work on a tile takes and gives, if the tile still fits
@@ -494,6 +503,7 @@ pub(crate) fn do_work(
             worker.searched = Some(state.version);
             continue;
         }
+        state.progress_changed.insert(job.target);
         let done = state.progress.entry(job.target).or_insert(0);
         *done = (*done + 1).min(found.work);
         if *done < found.work {
@@ -516,6 +526,7 @@ pub(crate) fn do_work(
             Ok(()) => {
                 map.set_mark(job.target, None);
                 state.progress.remove(&job.target);
+                state.progress_changed.insert(job.target);
             }
             Err(_) => {
                 if let Some(terrain) = old_terrain {

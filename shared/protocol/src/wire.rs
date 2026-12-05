@@ -196,6 +196,10 @@ mod tests {
                 chunks: vec![chunk.clone()],
                 colonists: vec![colonist()],
                 numbered_priorities: true,
+                work_progress: vec![WireProgress {
+                    tile: Tile { x: 2, y: 3 },
+                    done: 150,
+                }],
             }),
             ServerMessage::TickUpdate(TickUpdate {
                 tick: 6,
@@ -211,6 +215,10 @@ mod tests {
                 }],
                 removed_colonists: vec![4],
                 numbered_priorities: false,
+                work_progress: vec![WireProgress {
+                    tile: Tile { x: 2, y: 3 },
+                    done: 0,
+                }],
             }),
         ]
     }
@@ -285,6 +293,7 @@ mod tests {
                 .collect(),
             colonists: vec![colonist()],
             numbered_priorities: false,
+            work_progress: Vec::new(),
         })
     }
 

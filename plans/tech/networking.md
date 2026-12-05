@@ -41,6 +41,7 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - Chunks carry a plant layer as well as terrain.
 - Chunks list their stacks of items.
 - Chunks list their work marks; colonists carry their priorities and job; commands mark work and set priorities.
+- Snapshots and tick updates carry the work done on tiles, for progress pies.
 
 ## Next
 

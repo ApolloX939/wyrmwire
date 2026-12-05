@@ -97,6 +97,10 @@ fn tick_update() -> ServerMessage {
         }],
         removed_colonists: vec![7],
         numbered_priorities: true,
+        work_progress: vec![WireProgress {
+            tile: Tile { x: 5, y: 4 },
+            done: 200,
+        }],
     })
 }
 
@@ -147,7 +151,7 @@ fn tick_update_never_changes() {
         &[
             0, 3, 232, 7, 1, 1, 0, 2, 2, 232, 7, 0, 24, 1, 0, 128, 8, 1, 33, 1, 75, 1, 34, 1, 1, 0,
             3, 65, 115, 104, 6, 8, 1, 8, 8, 0, 232, 7, 0, 3, 3, 3, 0, 1, 1, 10, 8, 1, 1, 20, 20, 5,
-            160, 156, 1, 200, 205, 8, 1, 1, 7, 1,
+            160, 156, 1, 200, 205, 8, 1, 1, 7, 1, 1, 10, 8, 200, 1,
         ],
     );
 }

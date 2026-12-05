@@ -31,6 +31,8 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - Built line moves: right-drag shows where each colonist will stand and sends the order. The smoke and online tests check them.
 - Trees are drawn in their color, and the tile readout names a tile's plant too.
 - Stacks of items are drawn with their counts; the sandbox can drop stone and wood.
+- Decided the tool keys (M, C, X), the bottom tool bar and work window, showing jobs only for selected colonists, and how marks look (outlines and progress pies in each work type's color).
+- Built the work tools, mark and progress drawing, jobs on selected colonists, and the work window, in the sandbox and online. The smoke test drives the tool bar and the grid; the online test marks, clears, and sets a priority on the dev world.
 
 ## Next
 
@@ -48,3 +50,4 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - 2026-12-03: Answered how the client connects; added client.toml and the dev keys.
 - 2026-12-03: Built connecting and playing online, with the menu and world screens.
 - 2026-12-04: Answered the work tools, the work tab, and line moves.
+- 2026-12-04: Answered tool keys, layout, job display, and the look of marks; built the work tools and the work window.

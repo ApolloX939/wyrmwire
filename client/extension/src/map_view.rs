@@ -5,14 +5,14 @@
 //! are redrawn. Colonists are drawn by GDScript from
 //! [`MapView::colonists`].
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use godot::classes::canvas_item::TextureFilter;
 use godot::classes::image::Format;
 use godot::classes::{INode2D, Image, ImageTexture, Node2D, Sprite2D};
 use godot::prelude::*;
-use wyrmwire_protocol::{Tile, WireCommand};
+use wyrmwire_protocol::{Tile, WireCommand, WireTool};
 use wyrmwire_sim::data::Defs;
 use wyrmwire_sim::item::Stack;
 use wyrmwire_sim::map::{CHUNK_SIZE, Chunk, ChunkPos, TileMap, TilePos};
@@ -22,6 +22,7 @@ use wyrmwire_sim::orders;
 use wyrmwire_sim::plant::PlantId;
 use wyrmwire_sim::speed::{GameSpeed, TickClock};
 use wyrmwire_sim::terrain::TerrainId;
+use wyrmwire_sim::work::{MAX_PRIORITY, MarkTool, WorkType, work_needed};
 
 use crate::net_client::NetClient;
 
@@ -101,6 +102,49 @@ pub fn stacks_in(map: &TileMap, from: TilePos, to: TilePos) -> Vec<(TilePos, Sta
         }
     }
     found
+}
+
+/// A work type's name, as the work tab shows it.
+pub fn work_name(work: WorkType) -> &'static str {
+    match work {
+        WorkType::Mining => "Mining",
+        WorkType::Chopping => "Chopping",
+        WorkType::Hauling => "Hauling",
+    }
+}
+
+/// A marked tile as drawn: its work type and how much of the work is
+/// done, from 0 to 1.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShownMark {
+    pub pos: TilePos,
+    pub work: WorkType,
+    pub done: f32,
+}
+
+/// The marks on the tiles from `from` to `to` (both included), row by
+/// row, with the share of their work done.
+pub fn marks_in(
+    map: &TileMap,
+    defs: &Defs,
+    progress: &BTreeMap<TilePos, u32>,
+    from: TilePos,
+    to: TilePos,
+) -> Vec<ShownMark> {
+    map.marks_in(from, to)
+        .map(|(pos, mark)| {
+            let done = progress.get(&pos).copied().unwrap_or(0);
+            let share = match work_needed(map, defs, mark, pos) {
+                Some(need) if need > 0 => (done as f32 / need as f32).min(1.0),
+                _ => 0.0,
+            };
+            ShownMark {
+                pos,
+                work: mark.work(),
+                done: share,
+            }
+        })
+        .collect()
 }
 
 /// How many of a chunk's tiles are on the map, across and down.
@@ -201,12 +245,15 @@ impl MapView {
     }
 
     /// Colonists, by id. Each is a dictionary: `id` (int), `name`,
-    /// `tile` (Vector2i), `draw_tile` (Vector2, part way into a step), and
-    /// `path` (PackedVector2Array of tiles still to walk).
+    /// `tile` (Vector2i), `draw_tile` (Vector2, part way into a step),
+    /// `path` (PackedVector2Array of tiles still to walk), `priorities`
+    /// (PackedInt32Array, one per work type: 0 off, 1 to 4), and its job:
+    /// `job_work` (the work type's number, or -1 with no job) and
+    /// `job_target` (Vector2i).
     #[func]
     fn colonists(&self) -> Array<VarDictionary> {
         let mut list = Array::new();
-        let colonists = self.read(|_, colonists, _| colonists.to_vec());
+        let colonists = self.read(|shown| shown.colonists.to_vec());
         for colonist in colonists.into_iter().flatten() {
             let (dx, dy) = draw_position(&colonist);
             let path: PackedVector2Array = colonist
@@ -220,6 +267,15 @@ impl MapView {
             info.set("tile", Vector2i::new(colonist.pos.x, colonist.pos.y));
             info.set("draw_tile", Vector2::new(dx, dy));
             info.set("path", &path);
+            let priorities: PackedInt32Array =
+                colonist.priorities.iter().map(|&p| i32::from(p)).collect();
+            info.set("priorities", &priorities);
+            let (work, target) = match colonist.job {
+                Some(job) => (job.work.index() as i64, job.target),
+                None => (-1, colonist.pos),
+            };
+            info.set("job_work", work);
+            info.set("job_target", Vector2i::new(target.x, target.y));
             list.push(&info);
         }
         list
@@ -322,7 +378,7 @@ impl MapView {
         let from = TilePos::new(from.x, from.y);
         let to = TilePos::new(to.x, to.y);
         let stacks = self
-            .read(|map, _, _| stacks_in(map, from, to))
+            .read(|shown| stacks_in(shown.map, from, to))
             .unwrap_or_default();
         stacks
             .into_iter()
@@ -337,6 +393,110 @@ impl MapView {
                 info
             })
             .collect()
+    }
+
+    /// The marks on the tiles from `from` to `to` (both included), for
+    /// drawing: each has `tile`, `work` (the work type's number), and
+    /// `done` (the share of the work done, 0 to 1).
+    #[func]
+    fn marks_in(&self, from: Vector2i, to: Vector2i) -> Array<VarDictionary> {
+        let from = TilePos::new(from.x, from.y);
+        let to = TilePos::new(to.x, to.y);
+        let marks = self
+            .read(|shown| marks_in(shown.map, &self.defs, shown.progress, from, to))
+            .unwrap_or_default();
+        marks
+            .into_iter()
+            .map(|mark| {
+                let mut info = VarDictionary::new();
+                info.set("tile", Vector2i::new(mark.pos.x, mark.pos.y));
+                info.set("work", mark.work.index() as i64);
+                info.set("done", mark.done);
+                info
+            })
+            .collect()
+    }
+
+    /// Marks the tiles from `from` to `to` (both included) for work: tool
+    /// 0 mines, 1 chops, 2 cancels. Marks only go on what they fit.
+    #[func]
+    fn mark(&mut self, from: Vector2i, to: Vector2i, tool: i64) {
+        let (local, wire) = match tool {
+            0 => (MarkTool::Mine, WireTool::Mine),
+            1 => (MarkTool::Chop, WireTool::Chop),
+            2 => (MarkTool::Cancel, WireTool::Cancel),
+            _ => {
+                godot_error!("tool must be 0 to 2, got {tool}");
+                return;
+            }
+        };
+        self.command(
+            Command::Mark {
+                from: TilePos::new(from.x, from.y),
+                to: TilePos::new(to.x, to.y),
+                tool: local,
+            },
+            WireCommand::Mark {
+                from: Tile {
+                    x: from.x,
+                    y: from.y,
+                },
+                to: Tile { x: to.x, y: to.y },
+                tool: wire,
+            },
+        );
+    }
+
+    /// The work types' names, in their fixed order (their numbers).
+    #[func]
+    fn work_types(&self) -> PackedStringArray {
+        WorkType::ALL
+            .iter()
+            .map(|&work| GString::from(work_name(work)))
+            .collect()
+    }
+
+    /// Sets a colonist's priority for a work type: 0 off, 1 (first) to 4.
+    #[func]
+    fn set_priority(&mut self, colonist: i64, work: i64, priority: i64) {
+        let work = usize::try_from(work).ok().and_then(WorkType::from_index);
+        let (Ok(colonist), Some(work), Ok(priority)) =
+            (u32::try_from(colonist), work, u8::try_from(priority))
+        else {
+            godot_error!("no work type {work:?} or bad colonist or priority");
+            return;
+        };
+        if priority > MAX_PRIORITY {
+            godot_error!("priority must be 0 to {MAX_PRIORITY}, got {priority}");
+            return;
+        }
+        self.command(
+            Command::SetPriority {
+                colonist: ColonistId(colonist),
+                work,
+                priority,
+            },
+            WireCommand::SetPriority {
+                colonist,
+                work: work.index() as u8,
+                priority,
+            },
+        );
+    }
+
+    /// Switches between numbered priorities and checkboxes.
+    #[func]
+    fn set_numbered_priorities(&mut self, numbered: bool) {
+        self.command(
+            Command::SetNumberedPriorities(numbered),
+            WireCommand::SetNumberedPriorities { numbered },
+        );
+    }
+
+    /// Whether priorities are numbers rather than checkboxes.
+    #[func]
+    fn numbered_priorities(&self) -> bool {
+        self.read(|shown| shown.numbered).unwrap_or(false)
     }
 
     /// Drops items at a tile and the nearest ones with room, by item id
@@ -383,7 +543,7 @@ impl MapView {
     /// Ticks run on the current map.
     #[func]
     fn tick(&self) -> i64 {
-        self.read(|_, _, tick| tick as i64).unwrap_or(0)
+        self.read(|shown| shown.tick as i64).unwrap_or(0)
     }
 
     /// The seed of the current local map.
@@ -395,8 +555,10 @@ impl MapView {
     /// The current map's size on screen at 1x zoom, in pixels.
     #[func]
     fn map_pixel_size(&self) -> Vector2 {
-        self.read(|map, _, _| Vector2::new(map.width() as f32, map.height() as f32) * TILE_PIXELS)
-            .unwrap_or(Vector2::ZERO)
+        self.read(|shown| {
+            Vector2::new(shown.map.width() as f32, shown.map.height() as f32) * TILE_PIXELS
+        })
+        .unwrap_or(Vector2::ZERO)
     }
 
     /// The color a tile is drawn in (its plant's, or its terrain's), or
@@ -430,17 +592,45 @@ impl MapView {
 }
 
 impl MapView {
-    /// Reads the current map, its colonists, and its tick, if there is a
-    /// map.
-    fn read<R>(&self, f: impl FnOnce(&TileMap, &[ColonistView], u64) -> R) -> Option<R> {
+    /// Reads the current map's state, if there is a map.
+    fn read<R>(&self, f: impl FnOnce(&Shown) -> R) -> Option<R> {
         match self.source.as_ref()? {
-            Source::Local(sim) => Some(f(sim.map(), &sim.colonists(), sim.tick())),
+            Source::Local(sim) => {
+                let colonists = sim.colonists();
+                Some(f(&Shown {
+                    map: sim.map(),
+                    colonists: &colonists,
+                    tick: sim.tick(),
+                    progress: sim.work_progress(),
+                    numbered: sim.numbered_priorities(),
+                }))
+            }
             Source::Online(net) => {
                 let mut net = net.clone();
                 let mut net = net.bind_mut();
                 let world = net.connection()?.world()?;
-                Some(f(world.map(), world.colonists(), world.tick()))
+                Some(f(&Shown {
+                    map: world.map(),
+                    colonists: world.colonists(),
+                    tick: world.tick(),
+                    progress: world.work_progress(),
+                    numbered: world.numbered_priorities(),
+                }))
             }
+        }
+    }
+
+    /// Gives a command to the local sim, or sends it to the server.
+    fn command(&mut self, local: Command, wire: WireCommand) {
+        match &mut self.source {
+            Some(Source::Local(sim)) => sim.submit(local),
+            Some(Source::Online(net)) => {
+                let mut net = net.bind_mut();
+                if let Some(connection) = net.connection() {
+                    connection.send_command(wire);
+                }
+            }
+            None => {}
         }
     }
 
@@ -448,7 +638,7 @@ impl MapView {
     /// A tile's terrain and plant, or `None` off the map.
     fn tile_at(&self, x: i64, y: i64) -> Option<(TerrainId, Option<PlantId>)> {
         let tile = TilePos::new(i32::try_from(x).ok()?, i32::try_from(y).ok()?);
-        self.read(|map, _, _| Some((map.terrain(tile)?, map.plant(tile))))
+        self.read(|shown| Some((shown.map.terrain(tile)?, shown.map.plant(tile))))
             .flatten()
     }
 
@@ -520,6 +710,15 @@ impl MapView {
         self.base_mut().add_child(&sprite);
         self.sprites.insert(pos, sprite);
     }
+}
+
+/// One map's state, local or online, for reading.
+struct Shown<'a> {
+    map: &'a TileMap,
+    colonists: &'a [ColonistView],
+    tick: u64,
+    progress: &'a BTreeMap<TilePos, u32>,
+    numbered: bool,
 }
 
 /// What a chunk's sprite shows.
@@ -635,6 +834,59 @@ mod tests {
         view.progress = 0;
         view.step_need = 0;
         assert_eq!(draw_position(&view), (2.0, 3.0));
+    }
+
+    #[test]
+    fn marks_are_shown_with_the_share_of_work_done() {
+        use wyrmwire_sim::work::Mark;
+        let defs = Defs::builtin();
+        let mut map = TileMap::new(40, 40, defs.terrain.id_of("soil").unwrap()).unwrap();
+        let wall = TilePos::new(3, 3);
+        map.set_terrain(wall, defs.terrain.id_of("rock_wall").unwrap());
+        map.set_mark(wall, Some(Mark::Mine));
+        let tree = TilePos::new(5, 4);
+        map.set_plant(tree, defs.plants.id_of("tree"));
+        map.set_mark(tree, Some(Mark::Chop));
+        let need = work_needed(&map, &defs, Mark::Mine, wall).unwrap();
+        let progress = BTreeMap::from([(wall, need / 4)]);
+        let shown = marks_in(
+            &map,
+            &defs,
+            &progress,
+            TilePos::new(0, 0),
+            TilePos::new(9, 9),
+        );
+        assert_eq!(
+            shown,
+            [
+                ShownMark {
+                    pos: wall,
+                    work: WorkType::Mining,
+                    done: 0.25
+                },
+                ShownMark {
+                    pos: tree,
+                    work: WorkType::Chopping,
+                    done: 0.0
+                },
+            ]
+        );
+        assert!(
+            marks_in(
+                &map,
+                &defs,
+                &progress,
+                TilePos::new(4, 4),
+                TilePos::new(4, 9)
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn work_types_have_names_in_order() {
+        let names: Vec<&str> = WorkType::ALL.into_iter().map(work_name).collect();
+        assert_eq!(names, ["Mining", "Chopping", "Hauling"]);
     }
 
     #[test]

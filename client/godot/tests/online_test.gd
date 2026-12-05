@@ -75,6 +75,8 @@ func _run() -> void:
 		return _fail("the world's tick didn't advance")
 	if not await _check_line_order(start):
 		return
+	if not await _check_work(start):
+		return
 
 	_net.leave()
 	await process_frame
@@ -112,6 +114,35 @@ func _check_line_order(start: Vector2i) -> bool:
 			return true
 	_fail("the line order left colonists on %s; slots %s" % [tiles.keys(), slots])
 	return false
+
+
+# Marks a tree to chop and clears the mark, and changes a priority and
+# puts it back, waiting for the server to show each change. Leaves the
+# shared dev world as it was.
+func _check_work(start: Vector2i) -> bool:
+	var tree := Vector2i(-1, -1)
+	for y in range(start.y - 30, start.y + 31):
+		for x in range(start.x - 30, start.x + 31):
+			if tree.x < 0 and String(_map.tile_name_at(x, y)).ends_with(", Tree"):
+				tree = Vector2i(x, y)
+	if tree.x < 0:
+		_fail("no tree within 30 tiles of %s" % start)
+		return false
+	_map.mark(tree, tree, 1)
+	if not await _until(func() -> bool: return _map.marks_in(tree, tree).size() == 1, "the chop mark"):
+		return false
+	_map.mark(tree, tree, 2)
+	if not await _until(func() -> bool: return _map.marks_in(tree, tree).is_empty(), "the mark to clear"):
+		return false
+	# Hauling has no jobs yet, so changing it changes nothing else.
+	var id: int = _map.colonists()[0]["id"]
+	var was: int = _colonist(id)["priorities"][2]
+	var other := 0 if was > 0 else 3
+	_map.set_priority(id, 2, other)
+	if not await _until(func() -> bool: return _colonist(id)["priorities"][2] == other, "the new priority"):
+		return false
+	_map.set_priority(id, 2, was)
+	return await _until(func() -> bool: return _colonist(id)["priorities"][2] == was, "the priority back")
 
 
 ## Whether every tile is within 3 tiles of a slot.
