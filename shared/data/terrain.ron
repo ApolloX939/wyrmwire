@@ -12,7 +12,8 @@
     (id: "soil", name: "Soil", passable: true, path_cost: 100, fertility: 100, color: (120, 85, 60)),
     (id: "grass", name: "Grass", passable: true, path_cost: 100, fertility: 100, color: (90, 140, 60)),
     (id: "sand", name: "Sand", passable: true, path_cost: 130, fertility: 10, color: (215, 195, 140)),
-    (id: "rock", name: "Rock", passable: true, path_cost: 100, fertility: 0, color: (130, 130, 130)),
+    (id: "rock", name: "Rock floor", passable: true, path_cost: 100, fertility: 0, color: (130, 130, 130)),
     (id: "shallow_water", name: "Shallow water", passable: true, path_cost: 300, fertility: 0, color: (80, 130, 200), water: true),
     (id: "deep_water", name: "Deep water", passable: false, path_cost: 0, fertility: 0, color: (30, 60, 140), water: true),
+    (id: "rock_wall", name: "Rock wall", passable: false, path_cost: 0, fertility: 0, color: (75, 70, 68)),
 ]

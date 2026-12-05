@@ -1,11 +1,12 @@
-//! The tile map: terrain per tile, stored in 32x32 chunks so saves and
-//! network updates can send only the chunks that changed. Each keeps its
-//! own record of changes.
+//! The tile map: terrain per tile, and a plant on top of some, stored in
+//! 32x32 chunks so saves and network updates can send only the chunks that
+//! changed. Each keeps its own record of changes.
 
 use bevy_ecs::resource::Resource;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::plant::PlantId;
 use crate::terrain::TerrainId;
 
 /// Tiles along each side of a chunk.
@@ -46,24 +47,43 @@ pub struct ChunkPos {
 #[derive(Debug, Clone)]
 pub struct Chunk {
     terrain: Box<[TerrainId; CHUNK_TILES]>,
+    plants: Box<[Option<PlantId>; CHUNK_TILES]>,
 }
 
 impl Chunk {
     fn filled(terrain: TerrainId) -> Self {
         Self {
             terrain: Box::new([terrain; CHUNK_TILES]),
+            plants: Box::new([None; CHUNK_TILES]),
         }
     }
 
-    /// All tiles, row by row, including any past the map's edge.
+    /// All tiles' terrain, row by row, including any past the map's edge.
     pub fn tiles(&self) -> &[TerrainId] {
         &self.terrain[..]
+    }
+
+    /// All tiles' plants, row by row, like [`Chunk::tiles`].
+    pub fn plants(&self) -> &[Option<PlantId>] {
+        &self.plants[..]
     }
 
     /// Terrain at a position inside the chunk (0 to 31 on each side).
     pub fn terrain(&self, x: u32, y: u32) -> TerrainId {
         self.terrain[local_index(x, y)]
     }
+
+    /// The plant at a position inside the chunk, if any.
+    pub fn plant(&self, x: u32, y: u32) -> Option<PlantId> {
+        self.plants[local_index(x, y)]
+    }
+}
+
+/// A whole chunk's tiles, for replacing one.
+#[derive(Debug, Clone)]
+pub(crate) struct ChunkLayers {
+    pub terrain: [TerrainId; CHUNK_TILES],
+    pub plants: [Option<PlantId>; CHUNK_TILES],
 }
 
 fn local_index(x: u32, y: u32) -> usize {
@@ -77,7 +97,7 @@ pub enum MapError {
     BadSize { width: u32, height: u32 },
 }
 
-/// The terrain of one map.
+/// The terrain and plants of one map.
 #[derive(Resource, Debug, Clone)]
 pub struct TileMap {
     width: u32,
@@ -157,6 +177,28 @@ impl TileMap {
         true
     }
 
+    /// The plant on a tile, or `None` if there isn't one or it's off the
+    /// map.
+    pub fn plant(&self, pos: TilePos) -> Option<PlantId> {
+        let (chunk, local) = self.locate(pos)?;
+        self.chunks[chunk].plants[local]
+    }
+
+    /// Puts a plant on a tile, or clears it with `None`. Returns `false`
+    /// off the map.
+    pub fn set_plant(&mut self, pos: TilePos, plant: Option<PlantId>) -> bool {
+        let Some((chunk, local)) = self.locate(pos) else {
+            return false;
+        };
+        let tile = &mut self.chunks[chunk].plants[local];
+        if *tile != plant {
+            *tile = plant;
+            self.changed[chunk] = true;
+            self.unsaved[chunk] = true;
+        }
+        true
+    }
+
     /// A chunk, or `None` past the edge.
     pub fn chunk(&self, pos: ChunkPos) -> Option<&Chunk> {
         (pos.x < self.chunks_wide && pos.y < self.chunks_high)
@@ -172,11 +214,12 @@ impl TileMap {
     ///
     /// # Panics
     /// If the chunk is past the edge.
-    pub(crate) fn replace_chunk(&mut self, pos: ChunkPos, tiles: [TerrainId; CHUNK_TILES]) {
+    pub(crate) fn replace_chunk(&mut self, pos: ChunkPos, layers: ChunkLayers) {
         let index = self.chunk_index(pos);
-        let chunk = &mut self.chunks[index].terrain;
-        if **chunk != tiles {
-            **chunk = tiles;
+        let chunk = &mut self.chunks[index];
+        if *chunk.terrain != layers.terrain || *chunk.plants != layers.plants {
+            *chunk.terrain = layers.terrain;
+            *chunk.plants = layers.plants;
             self.changed[index] = true;
             self.unsaved[index] = true;
         }
@@ -233,6 +276,7 @@ fn take_flagged(flags: &mut [bool], chunks_wide: u32) -> Vec<ChunkPos> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plant::PlantId;
     use crate::terrain::TerrainId;
 
     const SOIL: TerrainId = TerrainId(0);
@@ -305,6 +349,31 @@ mod tests {
     fn setting_the_same_terrain_is_not_a_change() {
         let mut map = TileMap::new(10, 10, SOIL).unwrap();
         map.set_terrain(TilePos::new(1, 1), SOIL);
+        assert!(map.take_changed_chunks().is_empty());
+    }
+
+    #[test]
+    fn plants_sit_on_top_of_the_terrain() {
+        let tree = PlantId(0);
+        let mut map = TileMap::new(40, 40, SOIL).unwrap();
+        let pos = TilePos::new(33, 2);
+        assert_eq!(map.plant(pos), None);
+        assert!(map.set_plant(pos, Some(tree)));
+        assert_eq!(map.plant(pos), Some(tree));
+        assert_eq!(map.terrain(pos), Some(SOIL));
+        assert_eq!(map.take_changed_chunks(), [ChunkPos { x: 1, y: 0 }]);
+        let chunk = map.chunk(ChunkPos { x: 1, y: 0 }).unwrap();
+        assert_eq!(chunk.plant(1, 2), Some(tree));
+        assert_eq!(chunk.plants().iter().flatten().count(), 1);
+        assert!(map.set_plant(pos, None));
+        assert_eq!(map.plant(pos), None);
+        assert!(!map.set_plant(TilePos::new(40, 0), Some(tree)));
+    }
+
+    #[test]
+    fn setting_the_same_plant_is_not_a_change() {
+        let mut map = TileMap::new(10, 10, SOIL).unwrap();
+        map.set_plant(TilePos::new(1, 1), None);
         assert!(map.take_changed_chunks().is_empty());
     }
 

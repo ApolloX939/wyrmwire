@@ -54,6 +54,7 @@
     "peekable",
     "Perlin",
     "printerr",
+    "psql",
     "pycache",
     "pytest",
     "recalc",

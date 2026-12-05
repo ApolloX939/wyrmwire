@@ -49,6 +49,11 @@ description = "Run the world server with dev/world-server.local.toml (trusts the
 command = "cargo"
 args = ["run", "-p", "wyrmwire-world-server", "--", "--config", "dev/world-server.local.toml"]
 
+[tasks.world-reset]
+description = "Clear the saved dev world in the dev stack's PostgreSQL, so the world server makes a new one when it starts. Stop the world server first."
+command = "docker"
+args = ["compose", "exec", "-T", "postgres", "psql", "-U", "wyrmwire", "-d", "wyrmwire_world", "-c", "TRUNCATE world, chunks, colonists"]
+
 [tasks.run-account]
 description = "Run the account service against the dev stack's PostgreSQL (docker compose up -d postgres)."
 command = "cargo"

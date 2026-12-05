@@ -11,7 +11,7 @@ use wyrmwire_protocol::{
     AccountRefusal, AccountReply, AccountRequest, ClientMessage, CloseReason, Hello,
     PROTOCOL_VERSION, RejectReason, ServerMessage, WireCommand, decode, encode,
 };
-use wyrmwire_sim::terrain::TerrainDefs;
+use wyrmwire_sim::data::Defs;
 use wyrmwire_transport::{
     Client, ClientState, Config as TransportConfig, DisconnectReason, Keypair, PublicKey,
 };
@@ -105,7 +105,7 @@ pub struct Connection {
     account_addr: SocketAddr,
     account_key: PublicKey,
     transport: TransportConfig,
-    defs: TerrainDefs,
+    defs: Defs,
     account: Option<AccountLink>,
     world: Option<WorldLink>,
     events: VecDeque<Event>,
@@ -124,7 +124,7 @@ impl Connection {
             account_addr,
             account_key,
             transport: TransportConfig::default(),
-            defs: TerrainDefs::builtin(),
+            defs: Defs::builtin(),
             account: None,
             world: None,
             events: VecDeque::new(),
@@ -705,7 +705,7 @@ mod tests {
     }
 
     fn map() -> MapSim {
-        let defs = TerrainDefs::builtin();
+        let defs = Defs::builtin();
         let map = MapGenerator::new(&MapGenSettings::builtin(), &defs)
             .unwrap()
             .generate(64, 64, 3)

@@ -36,16 +36,20 @@ fn tick_update() -> ServerMessage {
         chunks: vec![WireChunk {
             x: 1,
             y: 0,
-            runs: vec![
+            terrain: vec![
                 Run {
-                    terrain: 2,
+                    value: 2,
                     length: 1000,
                 },
                 Run {
-                    terrain: 0,
+                    value: 0,
                     length: 24,
                 },
             ],
+            plants: vec![Run {
+                value: 0,
+                length: 1024,
+            }],
         }],
         colonists: vec![WireColonist {
             id: 0,
@@ -107,8 +111,8 @@ fn tick_update_never_changes() {
     check(
         tick_update(),
         &[
-            0, 3, 232, 7, 1, 1, 0, 2, 2, 232, 7, 0, 24, 1, 0, 3, 65, 115, 104, 6, 8, 1, 8, 8, 0,
-            232, 7, 0, 1, 1, 20, 20, 5, 160, 156, 1, 200, 205, 8, 1, 1, 7,
+            0, 3, 232, 7, 1, 1, 0, 2, 2, 232, 7, 0, 24, 1, 0, 128, 8, 1, 0, 3, 65, 115, 104, 6, 8,
+            1, 8, 8, 0, 232, 7, 0, 1, 1, 20, 20, 5, 160, 156, 1, 200, 205, 8, 1, 1, 7,
         ],
     );
 }

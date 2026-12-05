@@ -47,6 +47,7 @@ Plan: [plans/tech/tooling.md](../../plans/tech/tooling.md)
   - `godot-online`: in headless mode, signs up a new account on the running dev services, joins the dev world, and plays it, then logs in, joins, and leaves again through the screens (start `run-account` and `run-world`, or `dev-up`, first; each run adds an account),
   - `run-world`, `run-account`, `run-client` (`run-account` uses `dev/account-service.local.toml`, which points at the dev stack's PostgreSQL and keeps its keys in git-ignored files in `dev/`; `run-world` uses `dev/world-server.local.toml`, which saves the world to the dev stack's `wyrmwire_world` database; both use the checked-in dev keys in `dev/keys/`, so the dev world checks real tickets),
   - `dev-up` and `dev-down`: the Docker dev stack,
+  - `world-reset`: clears the saved dev world, so the world server makes a new one (needed after a save format change; stop the world server first),
   - `deny`: the dependency audit,
   - `test-db`: all Rust tests, including the database tests,
   - `bench`: the sim, transport, world server, account service, and client benchmarks (criterion), with reports in `target/criterion/`,

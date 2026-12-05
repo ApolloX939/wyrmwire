@@ -32,6 +32,7 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - Checks login tickets: the account service's key in the config, the connection's proven key, and this server's key. An account joining again takes over its older connection's place.
 - Decided how the world is saved: exactly (searches in progress included), rows per chunk and colonist with postcard records, every minute and on a clean stop, the saved world winning over the config, and the database optional.
 - Built saving: the sim's save and load, the saver, the in-memory and PostgreSQL stores, saving in the server and the binary, and the dev configs. Tested with unit tests, a save-load determinism test, database tests, the binary saving and loading again, and benchmarks.
+- Saves carry plants (save format version 2). Older saves are refused with a message to clear the world; `cargo make world-reset` clears the dev world.
 
 ## Next
 

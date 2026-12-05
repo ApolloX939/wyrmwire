@@ -4,6 +4,13 @@
 // last band is `highest`. `Land` bands use moisture: `wet` above
 // `wet_above`, otherwise `dry`.
 //
+// trees: a third noise field. On the `on` terrain, each tile gets a tree
+// by chance: `forest` where the tree noise is above `forest_above`,
+// otherwise `scattered` (chances are 0 to 1).
+//
+// start: the starting area, within `radius` tiles of the map's middle. It
+// gets no trees, and its `highest` tiles (rock walls) become `floor`.
+//
 // frequency: how quickly the noise changes, per tile (smaller = bigger
 // features). octaves: layers of detail.
 //
@@ -15,8 +22,18 @@
         (below: -0.35, terrain: Terrain("deep_water")),
         (below: -0.22, terrain: Terrain("shallow_water")),
         (below: -0.16, terrain: Terrain("sand")),
-        (below: 0.4, terrain: Land),
+        (below: 0.3, terrain: Land),
+        (below: 0.4, terrain: Terrain("rock")),
     ],
-    highest: "rock",
+    highest: "rock_wall",
     land: (dry: "soil", wet: "grass", wet_above: -0.1),
+    trees: (
+        noise: (frequency: 0.04, octaves: 3),
+        plant: "tree",
+        on: ["grass", "soil"],
+        scattered: 0.03,
+        forest_above: 0.15,
+        forest: 0.45,
+    ),
+    start: (radius: 10, floor: "rock"),
 )

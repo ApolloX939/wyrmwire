@@ -3,11 +3,11 @@
 //! Each test gets its own fresh database with the migrations applied.
 
 use sqlx::PgPool;
+use wyrmwire_sim::data::Defs;
 use wyrmwire_sim::map::{ChunkPos, TilePos};
 use wyrmwire_sim::map_sim::{Command, MapSim};
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
 use wyrmwire_sim::save::MapSave;
-use wyrmwire_sim::terrain::TerrainDefs;
 use wyrmwire_world_server::saver::Saver;
 use wyrmwire_world_server::store::{PgStore, WorldChanges, WorldStore};
 
@@ -78,7 +78,7 @@ async fn saves_add_up_to_the_whole_world(pool: PgPool) {
 #[ignore = "needs PostgreSQL"]
 async fn a_map_saved_twice_loads_as_it_was(pool: PgPool) {
     let store = PgStore::new(pool);
-    let defs = TerrainDefs::builtin();
+    let defs = Defs::builtin();
     let map = MapGenerator::new(&MapGenSettings::builtin(), &defs)
         .unwrap()
         .generate(100, 70, 3)
@@ -99,7 +99,7 @@ async fn a_map_saved_twice_loads_as_it_was(pool: PgPool) {
 
     let saved = store.load().await.unwrap().unwrap();
     assert_eq!(saved.seed, 3);
-    let mut loaded = MapSim::load(&saved.save, TerrainDefs::builtin()).unwrap();
+    let mut loaded = MapSim::load(&saved.save, Defs::builtin()).unwrap();
     assert_eq!(loaded.state_hash(), sim.state_hash());
     sim.run(50);
     loaded.run(50);

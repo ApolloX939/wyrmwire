@@ -13,15 +13,16 @@ use thiserror::Error;
 use wyrmwire_protocol::{Run, WireChunk, decode, encode};
 
 use crate::colonist::{Name, PathQueue, Position, Walker};
+use crate::data::Defs;
 use crate::map::{ChunkPos, TileMap, TilePos};
 use crate::map_sim::{ColonistId, Command, MapRng, MapSim, NextColonistId, PendingCommands, Tick};
 use crate::net::{decode_chunk, wire_chunk};
 use crate::path::{Search, SearchRecord};
 use crate::rng::SimRng;
-use crate::terrain::{TerrainDefs, TerrainId};
+use crate::terrain::TerrainId;
 
 /// The record format this build writes and reads.
-pub const SAVE_VERSION: u8 = 1;
+pub const SAVE_VERSION: u8 = 2;
 
 /// A map's saved state, or the part of it that changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +45,10 @@ pub struct MapSave {
 pub enum SaveError {
     #[error("the save is from a newer or unknown format (version {0})")]
     UnknownVersion(u8),
+    #[error(
+        "the save is from an older format (version {0}) this build can't read; clear the world to start a new one"
+    )]
+    OldVersion(u8),
     #[error("the save is damaged: {0}")]
     Damaged(String),
     #[error("the save has no chunk ({x}, {y})")]
@@ -59,6 +64,13 @@ struct StateRecord {
     pending: Vec<Command>,
     /// Colonists with a search running, oldest first.
     path_queue: Vec<ColonistId>,
+}
+
+/// One chunk's layers, run-length encoded as on the wire.
+#[derive(Serialize, Deserialize)]
+struct ChunkRecord {
+    terrain: Vec<Run>,
+    plants: Vec<Run>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,7 +94,14 @@ impl MapSim {
         let (width, height) = (map.width(), map.height());
         let chunks = unsaved
             .into_iter()
-            .map(|pos| (pos, record(&wire_chunk(map, pos).runs)))
+            .map(|pos| {
+                let chunk = wire_chunk(map, pos);
+                let saved = ChunkRecord {
+                    terrain: chunk.terrain,
+                    plants: chunk.plants,
+                };
+                (pos, record(&saved))
+            })
             .collect();
         let state = record(&StateRecord {
             rng: self.world.resource::<MapRng>().0.clone(),
@@ -126,7 +145,7 @@ impl MapSim {
     }
 
     /// A map from a complete save.
-    pub fn load(save: &MapSave, defs: TerrainDefs) -> Result<Self, SaveError> {
+    pub fn load(save: &MapSave, defs: Defs) -> Result<Self, SaveError> {
         let map = load_map(save, &defs)?;
         let state: StateRecord = read(&save.state)?;
         let (width, height) = (map.width(), map.height());
@@ -172,18 +191,19 @@ impl MapSim {
 }
 
 /// The map from a save's chunks, which must all be there once.
-fn load_map(save: &MapSave, defs: &TerrainDefs) -> Result<TileMap, SaveError> {
+fn load_map(save: &MapSave, defs: &Defs) -> Result<TileMap, SaveError> {
     let damaged = |err: &dyn std::fmt::Display| SaveError::Damaged(err.to_string());
     let mut map =
         TileMap::new(save.width, save.height, TerrainId(0)).map_err(|err| damaged(&err))?;
     let (wide, high) = (map.chunks_wide(), map.chunks_high());
     let mut seen = vec![false; wide as usize * high as usize];
     for (pos, bytes) in &save.chunks {
-        let runs: Vec<Run> = read(bytes)?;
+        let saved: ChunkRecord = read(bytes)?;
         let chunk = WireChunk {
             x: pos.x,
             y: pos.y,
-            runs,
+            terrain: saved.terrain,
+            plants: saved.plants,
         };
         let (pos, tiles) = decode_chunk(wide, high, &chunk, defs).map_err(|err| damaged(&err))?;
         let index = (pos.y * wide + pos.x) as usize;
@@ -218,6 +238,7 @@ fn read<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, SaveError> {
         Some((&SAVE_VERSION, rest)) => {
             decode(rest).map_err(|err| SaveError::Damaged(err.to_string()))
         }
+        Some((&version, _)) if version < SAVE_VERSION => Err(SaveError::OldVersion(version)),
         Some((&version, _)) => Err(SaveError::UnknownVersion(version)),
         None => Err(SaveError::Damaged("an empty record".to_owned())),
     }
@@ -226,6 +247,7 @@ fn read<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, SaveError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::Defs;
     use crate::map::TilePos;
     use crate::map_sim::Command;
     use crate::mapgen::{MapGenSettings, MapGenerator};
@@ -236,7 +258,7 @@ mod tests {
     /// A generated map with colonists sent far away on a small search
     /// budget, so their searches take many ticks.
     fn busy_sim() -> MapSim {
-        let defs = TerrainDefs::builtin();
+        let defs = Defs::builtin();
         let map = MapGenerator::new(&MapGenSettings::builtin(), &defs)
             .unwrap()
             .generate(SIDE, SIDE, 11)
@@ -256,7 +278,7 @@ mod tests {
     }
 
     fn loaded(save: &MapSave) -> MapSim {
-        let mut sim = MapSim::load(save, TerrainDefs::builtin()).unwrap();
+        let mut sim = MapSim::load(save, Defs::builtin()).unwrap();
         sim.set_path_budget(150);
         sim
     }
@@ -280,6 +302,19 @@ mod tests {
             assert_eq!(copy.colonists(), original.colonists());
             assert_eq!(copy.state_hash(), original.state_hash());
         }
+    }
+
+    #[test]
+    fn plants_are_saved() {
+        let defs = Defs::builtin();
+        let tree = defs.plants.id_of("tree");
+        let mut map = TileMap::new(40, 40, TerrainId(0)).unwrap();
+        map.set_plant(TilePos::new(35, 2), tree);
+        let mut sim = MapSim::new(map, defs.clone(), 42, 1);
+        let loaded = MapSim::load(&sim.take_save(), defs).unwrap();
+        assert_eq!(loaded.map().plant(TilePos::new(35, 2)), tree);
+        assert_eq!(loaded.map().plant(TilePos::new(34, 2)), None);
+        assert_eq!(loaded.state_hash(), sim.state_hash());
     }
 
     #[test]
@@ -316,7 +351,7 @@ mod tests {
     fn the_record_format_is_stable() {
         let mut sim = MapSim::new(
             TileMap::new(40, 40, TerrainId(0)).unwrap(),
-            TerrainDefs::builtin(),
+            Defs::builtin(),
             42,
             1,
         );
@@ -334,18 +369,19 @@ mod tests {
         assert_eq!(
             save.state,
             [
-                1, 0, 147, 196, 232, 240, 151, 231, 146, 207, 218, 171, 186, 219, 254, 197, 137,
+                2, 0, 147, 196, 232, 240, 151, 231, 146, 207, 218, 171, 186, 219, 254, 197, 137,
                 153, 215, 251, 2, 1, 1, 0, 2, 2, 3, 0
             ]
         );
         assert_eq!(
             save.colonists[0].1,
             [
-                1, 0, 3, 65, 115, 104, 4, 6, 10, 1, 10, 6, 3, 6, 6, 8, 6, 10, 6, 144, 78, 0, 0
+                2, 0, 3, 65, 115, 104, 4, 6, 10, 1, 10, 6, 3, 6, 6, 8, 6, 10, 6, 144, 78, 0, 0
             ]
         );
-        // A chunk of soil: one run of 1,024 tiles.
-        assert_eq!(save.chunks[1].1, [1, 0, 1, 0, 128, 8]);
+        // A chunk of soil without plants: one run of 1,024 tiles for each
+        // layer.
+        assert_eq!(save.chunks[1].1, [2, 0, 1, 0, 128, 8, 1, 0, 128, 8]);
     }
 
     #[test]
@@ -356,21 +392,28 @@ mod tests {
         let mut missing = save.clone();
         missing.chunks.pop();
         assert_eq!(
-            MapSim::load(&missing, TerrainDefs::builtin()).err(),
+            MapSim::load(&missing, Defs::builtin()).err(),
             Some(SaveError::MissingChunk { x: 3, y: 3 })
         );
 
         let mut newer = save.clone();
         newer.colonists[0].1[0] = SAVE_VERSION + 1;
         assert_eq!(
-            MapSim::load(&newer, TerrainDefs::builtin()).err(),
+            MapSim::load(&newer, Defs::builtin()).err(),
             Some(SaveError::UnknownVersion(SAVE_VERSION + 1))
+        );
+
+        let mut older = save.clone();
+        older.state[0] = SAVE_VERSION - 1;
+        assert_eq!(
+            MapSim::load(&older, Defs::builtin()).err(),
+            Some(SaveError::OldVersion(SAVE_VERSION - 1))
         );
 
         let mut damaged = save;
         damaged.state.truncate(3);
         assert!(matches!(
-            MapSim::load(&damaged, TerrainDefs::builtin()),
+            MapSim::load(&damaged, Defs::builtin()),
             Err(SaveError::Damaged(_))
         ));
     }

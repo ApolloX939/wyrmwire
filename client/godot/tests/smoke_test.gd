@@ -45,9 +45,9 @@ func _check_map_view() -> bool:
 		_fail("edge chunk should show only the 6x8 tiles on the map, shows %s" % last.region_rect)
 		return false
 	var pixel: Color = last.texture.get_image().get_pixel(5, 7)
-	var expected: Color = view.terrain_color_at(69, 39)
+	var expected: Color = view.tile_color_at(69, 39)
 	if not pixel.is_equal_approx(expected):
-		_fail("pixel color %s doesn't match terrain color %s" % [pixel, expected])
+		_fail("pixel color %s doesn't match the tile's color %s" % [pixel, expected])
 		return false
 	if not _check_colonists(view):
 		return false

@@ -1,17 +1,18 @@
 //! The same seed and the same commands must give the same world, tick for
 //! tick, on every machine. Client prediction depends on it.
 
+use wyrmwire_sim::data::Defs;
 use wyrmwire_sim::map::{TileMap, TilePos};
 use wyrmwire_sim::map_sim::{ColonistId, Command, MapSim};
 use wyrmwire_sim::rng::SimRng;
-use wyrmwire_sim::terrain::{TerrainDefs, TerrainId};
+use wyrmwire_sim::terrain::TerrainId;
 
 const TICKS: u64 = 1_000;
 
 /// A sim and a script of commands made from a seed: (tick, command).
 fn scripted(seed: u64) -> (MapSim, Vec<(u64, Command)>) {
-    let defs = TerrainDefs::builtin();
-    let fill = defs.id_of("grass").unwrap();
+    let defs = Defs::builtin();
+    let fill = defs.terrain.id_of("grass").unwrap();
     let map = TileMap::new(100, 70, fill).unwrap();
     let mut script_rng = SimRng::new(seed ^ 0xC0FFEE);
     let script = (0..300)
@@ -23,7 +24,7 @@ fn scripted(seed: u64) -> (MapSim, Vec<(u64, Command)>) {
             );
             // Half terrain changes, half move orders for the 3 colonists.
             let command = if script_rng.chance_percent(50) {
-                let terrain = TerrainId(script_rng.below(defs.len() as u64) as u16);
+                let terrain = TerrainId(script_rng.below(defs.terrain.len() as u64) as u16);
                 Command::SetTerrain { pos, terrain }
             } else {
                 let colonist = ColonistId(script_rng.below(3) as u32);
@@ -98,7 +99,7 @@ fn maps_running_side_by_side_match_maps_run_alone() {
 fn final_state_never_changes() {
     assert_eq!(*run(42).last().unwrap(), RECORDED);
 }
-const RECORDED: u64 = 6674147326242945564;
+const RECORDED: u64 = 8824784132906195587;
 
 #[test]
 fn the_script_moves_the_colonists() {

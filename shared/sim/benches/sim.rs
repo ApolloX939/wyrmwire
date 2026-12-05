@@ -5,13 +5,14 @@ use std::hint::black_box;
 
 use criterion::{BatchSize, BenchmarkId, Criterion, criterion_group, criterion_main};
 use wyrmwire_protocol::{MapSnapshot, TickUpdate, decode, encode};
+use wyrmwire_sim::data::Defs;
 use wyrmwire_sim::map::{TileMap, TilePos};
 use wyrmwire_sim::map_sim::{ColonistId, Command, MapSim};
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
 use wyrmwire_sim::path::Pathfinder;
 use wyrmwire_sim::rng::SimRng;
 use wyrmwire_sim::save::MapSave;
-use wyrmwire_sim::terrain::{TerrainDefs, TerrainId};
+use wyrmwire_sim::terrain::TerrainId;
 
 /// Map sizes: RimWorld's medium map, and a large one.
 const SIZES: [u32; 2] = [250, 400];
@@ -22,7 +23,7 @@ const ROCK: TerrainId = TerrainId(3);
 fn sim(size: u32) -> MapSim {
     MapSim::new(
         TileMap::new(size, size, GRASS).unwrap(),
-        TerrainDefs::builtin(),
+        Defs::builtin(),
         42,
         1,
     )
@@ -99,7 +100,7 @@ fn tile_map(c: &mut Criterion) {
 }
 
 fn mapgen(c: &mut Criterion) {
-    let generator = MapGenerator::new(&MapGenSettings::builtin(), &TerrainDefs::builtin()).unwrap();
+    let generator = MapGenerator::new(&MapGenSettings::builtin(), &Defs::builtin()).unwrap();
     let mut group = c.benchmark_group("mapgen");
     for size in SIZES {
         group.bench_with_input(BenchmarkId::from_parameter(size), &size, |b, &size| {
@@ -114,8 +115,8 @@ fn mapgen(c: &mut Criterion) {
 }
 
 /// A generated map with its terrain types.
-fn generated(size: u32) -> (TerrainDefs, TileMap) {
-    let defs = TerrainDefs::builtin();
+fn generated(size: u32) -> (Defs, TileMap) {
+    let defs = Defs::builtin();
     let generator = MapGenerator::new(&MapGenSettings::builtin(), &defs).unwrap();
     let map = generator.generate(size, size, 42).unwrap();
     (defs, map)
@@ -136,7 +137,7 @@ fn pathfinding(c: &mut Criterion) {
         });
         // Wall off the far corner with deep water: the search must explore
         // everything it can reach before settling for the nearest tile.
-        let deep = defs.id_of("deep_water").unwrap();
+        let deep = defs.terrain.id_of("deep_water").unwrap();
         for i in 0..=last {
             map.set_terrain(TilePos::new(last - 1, i), deep);
         }
@@ -222,12 +223,16 @@ fn net(c: &mut Criterion) {
             "net/snapshot/{size}: {} bytes, {} chunks, {} runs",
             bytes.len(),
             snapshot.chunks.len(),
-            snapshot.chunks.iter().map(|c| c.runs.len()).sum::<usize>()
+            snapshot
+                .chunks
+                .iter()
+                .map(|c| c.terrain.len() + c.plants.len())
+                .sum::<usize>()
         );
         group.bench_with_input(BenchmarkId::new("snapshot_encode", size), &size, |b, _| {
             b.iter(|| black_box(encode(&sim.snapshot())));
         });
-        let defs = TerrainDefs::builtin();
+        let defs = Defs::builtin();
         group.bench_with_input(BenchmarkId::new("snapshot_decode", size), &size, |b, _| {
             b.iter(|| {
                 let snapshot: MapSnapshot = decode(&bytes).unwrap();
@@ -265,7 +270,7 @@ fn rng(c: &mut Criterion) {
 /// A generated 250x250 map with 50 colonists, half of them partway
 /// through long path searches, as a world server would save it.
 fn busy_world() -> MapSim {
-    let defs = TerrainDefs::builtin();
+    let defs = Defs::builtin();
     let map = MapGenerator::new(&MapGenSettings::builtin(), &defs)
         .unwrap()
         .generate(250, 250, 5)
@@ -312,7 +317,7 @@ fn saving(c: &mut Criterion) {
 
     let full: MapSave = busy_world().take_save();
     c.bench_function("save/load_250x250_50_colonists", |b| {
-        b.iter(|| MapSim::load(black_box(&full), TerrainDefs::builtin()).unwrap())
+        b.iter(|| MapSim::load(black_box(&full), Defs::builtin()).unwrap())
     });
 }
 

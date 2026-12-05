@@ -12,7 +12,7 @@ pub mod ticket;
 pub mod wire;
 
 pub use account::*;
-pub use chunk::{CHUNK_TILES, ChunkError};
+pub use chunk::{CHUNK_TILES, ChunkError, NO_PLANT, from_runs, to_runs};
 pub use messages::*;
 pub use ticket::{TicketBody, TicketError, check_ticket, ticket_bytes};
 pub use wire::{DecodeError, decode, encode};

@@ -11,10 +11,10 @@ use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use wyrmwire_client::map_view::chunk_rgb;
 use wyrmwire_client::world_state::WorldState;
 use wyrmwire_protocol::{MapSnapshot, ServerMessage, TickUpdate, decode, encode};
+use wyrmwire_sim::data::Defs;
 use wyrmwire_sim::map::{ChunkPos, TilePos};
 use wyrmwire_sim::map_sim::{Command, MapSim};
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
-use wyrmwire_sim::terrain::TerrainDefs;
 
 const SIDE: u32 = 250;
 const COLONISTS: usize = 50;
@@ -23,7 +23,7 @@ const UPDATES: usize = 100;
 /// A server-side map with walking colonists, its join snapshot, and the
 /// updates for the ticks after it.
 fn recorded() -> (MapSnapshot, Vec<TickUpdate>) {
-    let defs = TerrainDefs::builtin();
+    let defs = Defs::builtin();
     let map = MapGenerator::new(&MapGenSettings::builtin(), &defs)
         .unwrap()
         .generate(SIDE, SIDE, 7)
@@ -49,7 +49,7 @@ fn recorded() -> (MapSnapshot, Vec<TickUpdate>) {
 }
 
 fn client(c: &mut Criterion) {
-    let defs = TerrainDefs::builtin();
+    let defs = Defs::builtin();
     let (snapshot, updates) = recorded();
     let snapshot_bytes = encode(&ServerMessage::MapSnapshot(snapshot.clone()));
 

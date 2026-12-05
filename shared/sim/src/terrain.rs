@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 pub use crate::data::DataError;
+use crate::data::index_ids;
 
 /// The built-in terrain file, embedded in every binary.
 const BUILTIN: &str = include_str!("../../data/terrain.ron");
@@ -38,7 +39,7 @@ pub struct TerrainDef {
 #[derive(Debug, Clone)]
 pub struct TerrainDefs {
     defs: Vec<TerrainDef>,
-    by_id: HashMap<String, TerrainId>,
+    by_id: HashMap<String, u16>,
 }
 
 impl TerrainDefs {
@@ -50,25 +51,12 @@ impl TerrainDefs {
     /// Reads and checks terrain definitions.
     pub fn from_ron(text: &str) -> Result<Self, DataError> {
         let defs: Vec<TerrainDef> = ron::from_str(text)?;
-        if defs.is_empty() {
-            return Err(DataError::Empty);
-        }
-        let max = usize::from(u16::MAX) + 1;
-        if defs.len() > max {
-            return Err(DataError::TooMany { max });
-        }
-        let mut by_id = HashMap::with_capacity(defs.len());
-        for (index, def) in defs.iter().enumerate() {
-            if def.passable && def.path_cost == 0 {
-                return Err(DataError::Invalid {
-                    id: def.id.clone(),
-                    reason: "passable terrain needs a path_cost above 0",
-                });
-            }
-            let id = TerrainId(index as u16);
-            if by_id.insert(def.id.clone(), id).is_some() {
-                return Err(DataError::DuplicateId(def.id.clone()));
-            }
+        let by_id = index_ids(defs.iter().map(|def| def.id.as_str()))?;
+        if let Some(def) = defs.iter().find(|def| def.passable && def.path_cost == 0) {
+            return Err(DataError::Invalid {
+                id: def.id.clone(),
+                reason: "passable terrain needs a path_cost above 0",
+            });
         }
         Ok(Self { defs, by_id })
     }
@@ -80,7 +68,7 @@ impl TerrainDefs {
 
     /// Looks up a terrain type by its text id, such as `"soil"`.
     pub fn id_of(&self, id: &str) -> Option<TerrainId> {
-        self.by_id.get(id).copied()
+        self.by_id.get(id).copied().map(TerrainId)
     }
 
     pub fn len(&self) -> usize {
@@ -190,8 +178,11 @@ mod tests {
             "rock",
             "shallow_water",
             "deep_water",
+            "rock_wall",
         ] {
             assert!(defs.id_of(id).is_some(), "{id}");
         }
+        assert!(defs.get(defs.id_of("rock").unwrap()).passable);
+        assert!(!defs.get(defs.id_of("rock_wall").unwrap()).passable);
     }
 }

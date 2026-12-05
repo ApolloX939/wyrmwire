@@ -17,7 +17,7 @@ Plan: [plans/tech/client.md](../../plans/tech/client.md)
 - A player with several maps (a colony plus outposts) sees one map at a time and switches between them with tabs or a list.
 - Only the map a player is viewing runs at full detail on the server. Their other maps use the coarse update, and catch up when the player switches to them ([architecture](architecture.md)).
 - The UI uses Godot's built-in Control nodes, with themes.
-- Local maps are drawn with one texture per 32x32 chunk, one pixel per tile in its terrain's color, scaled up (the `MapView` node in the Rust extension). A changed chunk means one texture to redo. Art tiles will replace the colors later.
+- Local maps are drawn with one texture per 32x32 chunk, one pixel per tile in its plant's color if it has one, otherwise its terrain's, scaled up (the `MapView` node in the Rust extension). A changed chunk means one texture to redo. Art tiles will replace the colors later.
 - A tile is 32 pixels across at 1x zoom.
 - The map camera pans with WASD or the arrow keys and with middle-mouse drag, and zooms with the mouse wheel (or = and -) toward the cursor. These are input actions in the project settings, so they can be rebound.
 - Colonists are drawn as colored circles with their names, moving smoothly between tiles; selected ones get a ring and show their path.

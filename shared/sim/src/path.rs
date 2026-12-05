@@ -7,8 +7,10 @@ use std::collections::BinaryHeap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::data::Defs;
 use crate::map::{TileMap, TilePos};
-use crate::terrain::{TerrainDefs, TerrainId};
+use crate::plant::PlantId;
+use crate::terrain::TerrainId;
 
 /// Cost multipliers for a step, in hundredths: straight and diagonal.
 pub const STRAIGHT: u32 = 100;
@@ -178,23 +180,39 @@ pub struct Pathfinder {
     costs: Vec<Option<u32>>,
     /// Cheapest passable terrain, for the distance estimate.
     min_cost: u32,
+    /// Whether each plant type can be walked through.
+    plant_passable: Vec<bool>,
 }
 
 impl Pathfinder {
-    pub fn new(defs: &TerrainDefs) -> Self {
-        let costs: Vec<Option<u32>> = (0..defs.len())
+    pub fn new(defs: &Defs) -> Self {
+        let terrain = &defs.terrain;
+        let costs: Vec<Option<u32>> = (0..terrain.len())
             .map(|i| {
-                let def = defs.get(TerrainId(i as u16));
+                let def = terrain.get(TerrainId(i as u16));
                 def.passable.then_some(u32::from(def.path_cost))
             })
             .collect();
         let min_cost = costs.iter().flatten().copied().min().unwrap_or(1);
-        Self { costs, min_cost }
+        let plants = &defs.plants;
+        let plant_passable = (0..plants.len())
+            .map(|i| plants.get(PlantId(i as u16)).passable)
+            .collect();
+        Self {
+            costs,
+            min_cost,
+            plant_passable,
+        }
     }
 
-    /// The path cost of a tile, or `None` if it's impassable or off the map.
+    /// The path cost of a tile, or `None` if it's impassable (by its
+    /// terrain or its plant) or off the map.
     pub fn tile_cost(&self, map: &TileMap, pos: TilePos) -> Option<u32> {
-        self.costs[usize::from(map.terrain(pos)?.0)]
+        let cost = self.costs[usize::from(map.terrain(pos)?.0)];
+        match map.plant(pos) {
+            Some(plant) if !self.plant_passable[usize::from(plant.0)] => None,
+            _ => cost,
+        }
     }
 
     pub fn passable(&self, map: &TileMap, pos: TilePos) -> bool {
@@ -366,20 +384,21 @@ pub fn nearest_tile(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::Defs;
 
     struct World {
-        defs: TerrainDefs,
+        defs: Defs,
         map: TileMap,
     }
 
     /// A map drawn as text: `.` soil, `~` deep water, `s` sand, `w`
-    /// shallow water.
+    /// shallow water, `T` a tree on soil.
     fn world(rows: &[&str]) -> World {
-        let defs = TerrainDefs::builtin();
+        let defs = Defs::builtin();
         let mut map = TileMap::new(
             rows[0].len() as u32,
             rows.len() as u32,
-            defs.id_of("soil").unwrap(),
+            defs.terrain.id_of("soil").unwrap(),
         )
         .unwrap();
         for (y, row) in rows.iter().enumerate() {
@@ -389,9 +408,16 @@ mod tests {
                     '~' => "deep_water",
                     's' => "sand",
                     'w' => "shallow_water",
+                    'T' => "soil",
                     other => panic!("unknown tile {other:?}"),
                 };
-                map.set_terrain(TilePos::new(x as i32, y as i32), defs.id_of(id).unwrap());
+                if c == 'T' {
+                    map.set_plant(TilePos::new(x as i32, y as i32), defs.plants.id_of("tree"));
+                }
+                map.set_terrain(
+                    TilePos::new(x as i32, y as i32),
+                    defs.terrain.id_of(id).unwrap(),
+                );
             }
         }
         World { defs, map }
@@ -512,11 +538,30 @@ mod tests {
     }
 
     #[test]
+    fn trees_block_the_way() {
+        let w = world(&[
+            ".T...", //
+            ".T...", //
+            ".T...", //
+            ".....", //
+        ]);
+        let finder = Pathfinder::new(&w.defs);
+        assert!(!finder.passable(&w.map, TilePos::new(1, 0)));
+        assert!(finder.passable(&w.map, TilePos::new(1, 3)));
+        let path = find(&w, (0, 0), (2, 0)).unwrap();
+        assert!(path.reaches_target);
+        assert!(tiles(&path).contains(&(1, 3)), "{:?}", tiles(&path));
+    }
+
+    #[test]
     fn long_expensive_paths_do_not_overflow() {
-        let defs = TerrainDefs::from_ron(
-            r#"[(id: "bog", name: "Bog", passable: true, path_cost: 65535, fertility: 0, color: (0, 0, 0))]"#,
-        )
-        .unwrap();
+        let defs = Defs {
+            terrain: crate::terrain::TerrainDefs::from_ron(
+                r#"[(id: "bog", name: "Bog", passable: true, path_cost: 65535, fertility: 0, color: (0, 0, 0))]"#,
+            )
+            .unwrap(),
+            ..Defs::builtin()
+        };
         let map = TileMap::new(800, 1, TerrainId(0)).unwrap();
         let path = Pathfinder::new(&defs)
             .find(&map, TilePos::new(0, 0), TilePos::new(799, 0))

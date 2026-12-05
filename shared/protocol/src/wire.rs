@@ -140,14 +140,24 @@ mod tests {
         let chunk = WireChunk {
             x: 1,
             y: 2,
-            runs: vec![
+            terrain: vec![
                 Run {
-                    terrain: 1,
+                    value: 1,
                     length: 1000,
                 },
                 Run {
-                    terrain: 3,
+                    value: 3,
                     length: 24,
+                },
+            ],
+            plants: vec![
+                Run {
+                    value: 0,
+                    length: 1023,
+                },
+                Run {
+                    value: 1,
+                    length: 1,
                 },
             ],
         };
@@ -247,7 +257,7 @@ mod tests {
             width: 160,
             height: 128,
             chunks: (0..20)
-                .map(|i| WireChunk::from_tiles(i % 5, i / 5, &checkered))
+                .map(|i| WireChunk::new(i % 5, i / 5, &checkered, &checkered))
                 .collect(),
             colonists: vec![colonist()],
         })

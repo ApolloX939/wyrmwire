@@ -4,10 +4,10 @@
 
 use thiserror::Error;
 use wyrmwire_protocol::{MapSnapshot, TickUpdate};
+use wyrmwire_sim::data::Defs;
 use wyrmwire_sim::map::{ChunkPos, TileMap};
 use wyrmwire_sim::map_sim::{ColonistId, ColonistView};
 use wyrmwire_sim::net::NetError;
-use wyrmwire_sim::terrain::TerrainDefs;
 
 /// Why the server's state couldn't be applied. Each one means the client
 /// and server disagree, so the client should leave.
@@ -32,7 +32,7 @@ pub struct WorldState {
 
 impl WorldState {
     /// The state a join snapshot shows. Every chunk counts as changed.
-    pub fn from_snapshot(snapshot: &MapSnapshot, defs: &TerrainDefs) -> Result<Self, StateError> {
+    pub fn from_snapshot(snapshot: &MapSnapshot, defs: &Defs) -> Result<Self, StateError> {
         let map = TileMap::from_snapshot(snapshot, defs)?;
         let changed = (0..map.chunks_high())
             .flat_map(|y| (0..map.chunks_wide()).map(move |x| ChunkPos { x, y }))
@@ -51,7 +51,7 @@ impl WorldState {
     }
 
     /// Applies the next tick's update.
-    pub fn apply(&mut self, update: &TickUpdate, defs: &TerrainDefs) -> Result<(), StateError> {
+    pub fn apply(&mut self, update: &TickUpdate, defs: &Defs) -> Result<(), StateError> {
         if update.tick != self.tick + 1 {
             return Err(StateError::OutOfStep {
                 last: self.tick,
@@ -119,7 +119,7 @@ mod tests {
 
     /// A server-side map to take snapshots and updates from.
     fn server() -> MapSim {
-        let defs = TerrainDefs::builtin();
+        let defs = Defs::builtin();
         let map = MapGenerator::new(&MapGenSettings::builtin(), &defs)
             .unwrap()
             .generate(70, 40, 5)
@@ -133,7 +133,7 @@ mod tests {
         // As the world server does: updates follow the snapshot's tick.
         let snapshot = server.snapshot();
         server.tick_update();
-        WorldState::from_snapshot(&snapshot, &TerrainDefs::builtin()).unwrap()
+        WorldState::from_snapshot(&snapshot, &Defs::builtin()).unwrap()
     }
 
     fn step(server: &mut MapSim) -> TickUpdate {
@@ -157,7 +157,7 @@ mod tests {
     fn updates_keep_the_copy_equal_to_the_server() {
         let mut server = server();
         let mut state = joined(&mut server);
-        let defs = TerrainDefs::builtin();
+        let defs = Defs::builtin();
         let target = TilePos::new(60, 30);
         for colonist in server.colonists() {
             server.submit(Command::MoveTo {
@@ -177,7 +177,7 @@ mod tests {
         let mut server = server();
         let mut state = joined(&mut server);
         state.take_changed();
-        let defs = TerrainDefs::builtin();
+        let defs = Defs::builtin();
         let tile = TilePos::new(40, 5);
         let other = TerrainId(if server.map().terrain(tile) == Some(TerrainId(0)) {
             1
@@ -201,7 +201,7 @@ mod tests {
         step(&mut server);
         let update = step(&mut server);
         assert_eq!(
-            state.apply(&update, &TerrainDefs::builtin()),
+            state.apply(&update, &Defs::builtin()),
             Err(StateError::OutOfStep {
                 last: update.tick - 2,
                 got: update.tick
@@ -223,7 +223,7 @@ mod tests {
             searching: false,
         });
         assert_eq!(
-            state.apply(&update, &TerrainDefs::builtin()),
+            state.apply(&update, &Defs::builtin()),
             Err(StateError::UnknownColonist(99))
         );
     }
@@ -235,7 +235,7 @@ mod tests {
         let mut update = step(&mut server);
         let gone = state.colonists()[1].id;
         update.removed_colonists.push(gone.0);
-        state.apply(&update, &TerrainDefs::builtin()).unwrap();
+        state.apply(&update, &Defs::builtin()).unwrap();
         assert_eq!(state.colonists().len(), 2);
         assert!(state.colonists().iter().all(|c| c.id != gone));
     }

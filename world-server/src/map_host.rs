@@ -5,13 +5,13 @@ use std::time::Duration;
 
 use wyrmwire_protocol::{MapSnapshot, TickUpdate, Welcome, WireCommand};
 use wyrmwire_sim::data::DataError;
+use wyrmwire_sim::data::Defs;
 use wyrmwire_sim::map::MapError;
 use wyrmwire_sim::map_sim::MapSim;
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
 use wyrmwire_sim::net::NetError;
 use wyrmwire_sim::save::{MapSave, SaveError};
 use wyrmwire_sim::speed::{GameSpeed, TickClock};
-use wyrmwire_sim::terrain::TerrainDefs;
 
 use crate::config::WorldConfig;
 pub use crate::players::ClientId;
@@ -98,7 +98,7 @@ impl MapHost {
     /// Generates the world's map from its seed and adds the starting
     /// colonists.
     pub fn new(settings: &WorldSettings) -> Result<Self, MapHostError> {
-        let defs = TerrainDefs::builtin();
+        let defs = Defs::builtin();
         let generator = MapGenerator::new(&MapGenSettings::builtin(), &defs)?;
         let map = generator.generate(settings.map_width, settings.map_height, settings.seed)?;
         let mut sim = MapSim::new(map, defs, settings.seed, 0);
@@ -115,7 +115,7 @@ impl MapHost {
 
     /// The map from a save, run at `speed`.
     pub fn from_save(save: &MapSave, speed: GameSpeed) -> Result<Self, MapHostError> {
-        let mut sim = MapSim::load(save, TerrainDefs::builtin())?;
+        let mut sim = MapSim::load(save, Defs::builtin())?;
         // As for a new map: updates start from here.
         sim.tick_update();
         Ok(Self {
@@ -239,6 +239,16 @@ mod tests {
         assert_eq!(save.tick, host.sim().tick());
         let loaded = MapHost::from_save(&save, GameSpeed::Normal).unwrap();
         assert_eq!(loaded.sim().state_hash(), host.sim().state_hash());
+    }
+
+    #[test]
+    fn a_save_from_an_older_format_says_to_clear_the_world() {
+        let mut save = host().take_save();
+        save.state[0] -= 1;
+        let error = MapHost::from_save(&save, GameSpeed::Normal)
+            .err()
+            .expect("refused");
+        assert!(error.to_string().contains("clear the world"), "{error}");
     }
 
     #[test]

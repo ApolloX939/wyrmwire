@@ -111,19 +111,22 @@ pub struct TickUpdate {
     pub removed_colonists: Vec<u32>,
 }
 
-/// One 32x32 chunk's terrain, run-length encoded row by row.
+/// One 32x32 chunk's layers, each run-length encoded row by row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireChunk {
     /// Position in chunks.
     pub x: u32,
     pub y: u32,
-    pub runs: Vec<Run>,
+    /// Terrain ids.
+    pub terrain: Vec<Run>,
+    /// Plants: [`NO_PLANT`](crate::NO_PLANT), or the plant id plus 1.
+    pub plants: Vec<Run>,
 }
 
-/// `length` tiles in a row of one terrain type.
+/// `length` tiles in a row with the same value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Run {
-    pub terrain: u16,
+    pub value: u16,
     pub length: u16,
 }
 

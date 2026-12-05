@@ -11,9 +11,10 @@ use wyrmwire_protocol::{
     ClientMessage, CloseReason, Hello, MapSnapshot, PROTOCOL_VERSION, RejectReason, ServerMessage,
     TickUpdate, TicketBody, Tile, WireCommand, decode, encode, ticket_bytes,
 };
+use wyrmwire_sim::data::Defs;
 use wyrmwire_sim::map::{TileMap, TilePos};
 use wyrmwire_sim::map_sim::ColonistView;
-use wyrmwire_sim::terrain::{TerrainDefs, TerrainId};
+use wyrmwire_sim::terrain::TerrainId;
 use wyrmwire_transport::{ClientState, Config as TransportConfig, Keypair, PublicKey, UdpClient};
 use wyrmwire_world_server::config::Config;
 use wyrmwire_world_server::server::WorldServer;
@@ -173,7 +174,7 @@ impl Player {
             panic!("no snapshot");
         };
         assert_eq!(snapshot.tick, welcome.tick);
-        self.map = Some(TileMap::from_snapshot(&snapshot, &TerrainDefs::builtin()).unwrap());
+        self.map = Some(TileMap::from_snapshot(&snapshot, &Defs::builtin()).unwrap());
         self.colonists = snapshot
             .colonists
             .iter()
@@ -203,7 +204,7 @@ impl Player {
         let last = self.last_tick.expect("joined");
         assert_eq!(update.tick, last + 1, "ticks must follow each other");
         self.last_tick = Some(update.tick);
-        let defs = TerrainDefs::builtin();
+        let defs = Defs::builtin();
         for chunk in &update.chunks {
             self.map
                 .as_mut()

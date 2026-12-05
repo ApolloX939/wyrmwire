@@ -38,6 +38,7 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - Built the account service messages, and world servers checking tickets, with Closing sent to a connection replaced by the same account.
 - Wired the transport into the client: a sans-IO connection driven from a non-blocking UDP socket on Godot's frame.
 - Built the line move command (protocol version 2).
+- Chunks carry a plant layer as well as terrain.
 
 ## Next
 

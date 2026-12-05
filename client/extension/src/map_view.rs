@@ -13,12 +13,14 @@ use godot::classes::image::Format;
 use godot::classes::{INode2D, Image, ImageTexture, Node2D, Sprite2D};
 use godot::prelude::*;
 use wyrmwire_protocol::{Tile, WireCommand};
+use wyrmwire_sim::data::Defs;
 use wyrmwire_sim::map::{CHUNK_SIZE, Chunk, ChunkPos, TileMap, TilePos};
 use wyrmwire_sim::map_sim::{ColonistId, ColonistView, Command, MapSim};
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
 use wyrmwire_sim::orders;
+use wyrmwire_sim::plant::PlantId;
 use wyrmwire_sim::speed::{GameSpeed, TickClock};
-use wyrmwire_sim::terrain::{TerrainDefs, TerrainId};
+use wyrmwire_sim::terrain::TerrainId;
 
 use crate::net_client::NetClient;
 
@@ -64,13 +66,18 @@ pub fn draw_position(colonist: &ColonistView) -> (f32, f32) {
     }
 }
 
-/// A chunk's tiles as RGB bytes, row by row, in their terrain's colors.
-pub fn chunk_rgb(chunk: &Chunk, defs: &TerrainDefs) -> Vec<u8> {
+/// A chunk's tiles as RGB bytes, row by row: a plant's color where there
+/// is one, otherwise the terrain's.
+pub fn chunk_rgb(chunk: &Chunk, defs: &Defs) -> Vec<u8> {
     chunk
         .tiles()
         .iter()
-        .flat_map(|&terrain| {
-            let color = defs.get(terrain).color;
+        .zip(chunk.plants())
+        .flat_map(|(&terrain, plant)| {
+            let color = match plant {
+                Some(plant) => defs.plants.get(*plant).color,
+                None => defs.terrain.get(terrain).color,
+            };
             [color.0, color.1, color.2]
         })
         .collect()
@@ -96,7 +103,7 @@ enum Source {
 #[class(base = Node2D)]
 pub struct MapView {
     base: Base<Node2D>,
-    defs: TerrainDefs,
+    defs: Defs,
     generator: MapGenerator,
     source: Option<Source>,
     sprites: HashMap<ChunkPos, Gd<Sprite2D>>,
@@ -107,7 +114,7 @@ pub struct MapView {
 #[godot_api]
 impl INode2D for MapView {
     fn init(base: Base<Node2D>) -> Self {
-        let defs = TerrainDefs::builtin();
+        let defs = Defs::builtin();
         let generator = MapGenerator::new(&MapGenSettings::builtin(), &defs)
             .expect("built-in map generation rules match the built-in terrain");
         Self {
@@ -329,23 +336,33 @@ impl MapView {
             .unwrap_or(Vector2::ZERO)
     }
 
-    /// The color a tile is drawn in, or transparent off the map.
+    /// The color a tile is drawn in (its plant's, or its terrain's), or
+    /// transparent off the map.
     #[func]
-    fn terrain_color_at(&self, x: i64, y: i64) -> Color {
-        let terrain = self.terrain_at(x, y);
-        terrain.map_or(Color::from_rgba(0.0, 0.0, 0.0, 0.0), |terrain| {
-            let c = self.defs.get(terrain).color;
-            Color::from_rgba8(c.0, c.1, c.2, 255)
-        })
+    fn tile_color_at(&self, x: i64, y: i64) -> Color {
+        let Some((terrain, plant)) = self.tile_at(x, y) else {
+            return Color::from_rgba(0.0, 0.0, 0.0, 0.0);
+        };
+        let c = match plant {
+            Some(plant) => self.defs.plants.get(plant).color,
+            None => self.defs.terrain.get(terrain).color,
+        };
+        Color::from_rgba8(c.0, c.1, c.2, 255)
     }
 
-    /// The terrain's name at a tile, or an empty string off the map.
+    /// What's at a tile, such as "Grass" or "Grass, Tree", or an empty
+    /// string off the map.
     #[func]
-    fn terrain_name_at(&self, x: i64, y: i64) -> GString {
-        let terrain = self.terrain_at(x, y);
-        terrain.map_or_else(GString::new, |terrain| {
-            GString::from(self.defs.get(terrain).name.as_str())
-        })
+    fn tile_name_at(&self, x: i64, y: i64) -> GString {
+        let Some((terrain, plant)) = self.tile_at(x, y) else {
+            return GString::new();
+        };
+        let ground = &self.defs.terrain.get(terrain).name;
+        let text = match plant {
+            Some(plant) => format!("{ground}, {}", self.defs.plants.get(plant).name),
+            None => ground.clone(),
+        };
+        GString::from(text.as_str())
     }
 }
 
@@ -365,9 +382,11 @@ impl MapView {
     }
 
     /// The terrain at a tile, or `None` off the map (or with no map).
-    fn terrain_at(&self, x: i64, y: i64) -> Option<TerrainId> {
+    /// A tile's terrain and plant, or `None` off the map.
+    fn tile_at(&self, x: i64, y: i64) -> Option<(TerrainId, Option<PlantId>)> {
         let tile = TilePos::new(i32::try_from(x).ok()?, i32::try_from(y).ok()?);
-        self.read(|map, _, _| map.terrain(tile)).flatten()
+        self.read(|map, _, _| Some((map.terrain(tile)?, map.plant(tile))))
+            .flatten()
     }
 
     /// Redraws the chunks of the followed world that changed, or clears
@@ -449,7 +468,7 @@ struct ChunkDrawing {
 }
 
 impl ChunkDrawing {
-    fn of(map: &TileMap, pos: ChunkPos, defs: &TerrainDefs) -> Self {
+    fn of(map: &TileMap, pos: ChunkPos, defs: &Defs) -> Self {
         let chunk = map.chunk(pos).expect("chunk is on the map");
         Self {
             pos,
@@ -465,9 +484,9 @@ mod tests {
 
     #[test]
     fn chunk_pixels_use_terrain_colors() {
-        let defs = TerrainDefs::builtin();
-        let grass = defs.id_of("grass").unwrap();
-        let rock = defs.id_of("rock").unwrap();
+        let defs = Defs::builtin();
+        let grass = defs.terrain.id_of("grass").unwrap();
+        let rock = defs.terrain.id_of("rock").unwrap();
         let mut map = TileMap::new(40, 40, grass).unwrap();
         map.set_terrain(TilePos::new(33, 34), rock);
 
@@ -478,11 +497,24 @@ mod tests {
             (pixels[i], pixels[i + 1], pixels[i + 2])
         };
         let color = |id| {
-            let c = defs.get(id).color;
+            let c = defs.terrain.get(id).color;
             (c.0, c.1, c.2)
         };
         assert_eq!(at(1, 2), color(rock));
         assert_eq!(at(0, 0), color(grass));
+    }
+
+    #[test]
+    fn trees_are_drawn_over_the_ground() {
+        let defs = Defs::builtin();
+        let grass = defs.terrain.id_of("grass").unwrap();
+        let tree = defs.plants.id_of("tree").unwrap();
+        let mut map = TileMap::new(40, 40, grass).unwrap();
+        map.set_plant(TilePos::new(2, 3), Some(tree));
+        let pixels = chunk_rgb(map.chunk(ChunkPos { x: 0, y: 0 }).unwrap(), &defs);
+        let i = (3 * CHUNK_SIZE as usize + 2) * 3;
+        let c = defs.plants.get(tree).color;
+        assert_eq!((pixels[i], pixels[i + 1], pixels[i + 2]), (c.0, c.1, c.2));
     }
 
     #[test]

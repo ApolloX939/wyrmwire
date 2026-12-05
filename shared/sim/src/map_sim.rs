@@ -9,6 +9,7 @@ use crate::colonist::{
     BASE_TICKS_PER_TILE, MapPathfinder, Name, PathBudget, PathQueue, Position, Walker, order_walk,
     run_searches, walk,
 };
+use crate::data::Defs;
 use crate::map::{TileMap, TilePos};
 use crate::orders::{line_slots, match_to_slots};
 use crate::path::{Pathfinder, nearest_tile};
@@ -58,9 +59,9 @@ pub struct ColonistView {
     pub step_need: u32,
 }
 
-/// The map's terrain types.
+/// The map's definitions: terrain and plants.
 #[derive(Resource, Debug, Clone)]
-pub(crate) struct MapTerrain(pub(crate) TerrainDefs);
+pub(crate) struct MapDefs(pub(crate) Defs);
 
 /// The next colonist id to hand out.
 #[derive(Resource, Debug, Default)]
@@ -87,11 +88,11 @@ pub struct MapSim {
 impl MapSim {
     /// A sim for a map. `map_stream` picks this map's random stream from
     /// the world seed, so each map's numbers are independent.
-    pub fn new(map: TileMap, defs: TerrainDefs, world_seed: u64, map_stream: u64) -> Self {
+    pub fn new(map: TileMap, defs: Defs, world_seed: u64, map_stream: u64) -> Self {
         let mut world = World::new();
         world.insert_resource(map);
         world.insert_resource(MapPathfinder(Pathfinder::new(&defs)));
-        world.insert_resource(MapTerrain(defs));
+        world.insert_resource(MapDefs(defs));
         world.insert_resource(NextColonistId::default());
         world.insert_resource(Tick(0));
         world.insert_resource(MapRng(SimRng::stream(world_seed, map_stream)));
@@ -137,7 +138,12 @@ impl MapSim {
 
     /// The map's terrain types.
     pub fn terrain_defs(&self) -> &TerrainDefs {
-        &self.world.resource::<MapTerrain>().0
+        &self.defs().terrain
+    }
+
+    /// All the map's definitions.
+    pub fn defs(&self) -> &Defs {
+        &self.world.resource::<MapDefs>().0
     }
 
     /// Adds a colonist on the passable tile nearest `near`. `None` if the
@@ -186,7 +192,7 @@ impl MapSim {
     /// The passable, non-water tile nearest to `pos`.
     fn nearest_dry(&self, pos: TilePos) -> Option<TilePos> {
         let map = self.map();
-        let defs = &self.world.resource::<MapTerrain>().0;
+        let defs = &self.world.resource::<MapDefs>().0.terrain;
         let pathfinder = &self.world.resource::<MapPathfinder>().0;
         nearest_tile(map, pos, |tile| {
             pathfinder.passable(map, tile) && map.terrain(tile).is_some_and(|t| !defs.get(t).water)
@@ -241,6 +247,10 @@ impl MapSim {
         for chunk in map.chunks() {
             for terrain in chunk.tiles() {
                 hash.write(&terrain.0.to_le_bytes());
+            }
+            for plant in chunk.plants() {
+                let value = plant.map_or(0, |p| u32::from(p.0) + 1);
+                hash.write(&value.to_le_bytes());
             }
         }
         for colonist in self.colonists() {
@@ -363,8 +373,9 @@ impl Fnv1a {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::Defs;
     use crate::map::TilePos;
-    use crate::terrain::{TerrainDefs, TerrainId};
+    use crate::terrain::TerrainId;
 
     const SOIL: TerrainId = TerrainId(0);
     const SAND: TerrainId = TerrainId(2);
@@ -372,12 +383,7 @@ mod tests {
     const DEEP_WATER: TerrainId = TerrainId(5);
 
     fn sim() -> MapSim {
-        MapSim::new(
-            TileMap::new(40, 40, SOIL).unwrap(),
-            TerrainDefs::builtin(),
-            42,
-            1,
-        )
+        MapSim::new(TileMap::new(40, 40, SOIL).unwrap(), Defs::builtin(), 42, 1)
     }
 
     fn set(x: i32, y: i32, terrain: TerrainId) -> Command {
@@ -438,6 +444,18 @@ mod tests {
         let end = pos(&sim, b);
         assert_ne!(end, TilePos::new(2, 2));
         assert!(end.x.abs_diff(2) <= 1 && end.y.abs_diff(2) <= 1, "{end:?}");
+    }
+
+    #[test]
+    fn plants_are_part_of_the_state() {
+        let defs = Defs::builtin();
+        let map = TileMap::new(40, 40, TerrainId(0)).unwrap();
+        let mut planted = map.clone();
+        planted.set_plant(TilePos::new(3, 3), defs.plants.id_of("tree"));
+        assert_ne!(
+            MapSim::new(map, defs.clone(), 1, 1).state_hash(),
+            MapSim::new(planted, defs, 1, 1).state_hash()
+        );
     }
 
     #[test]
@@ -508,12 +526,7 @@ mod tests {
         let b = sim();
         a.step();
         assert_ne!(a.state_hash(), b.state_hash());
-        let other_seed = MapSim::new(
-            TileMap::new(40, 40, SOIL).unwrap(),
-            TerrainDefs::builtin(),
-            43,
-            1,
-        );
+        let other_seed = MapSim::new(TileMap::new(40, 40, SOIL).unwrap(), Defs::builtin(), 43, 1);
         assert_ne!(other_seed.state_hash(), b.state_hash());
         let mut c = sim();
         c.spawn_colonist("Ash", TilePos::new(1, 1));
@@ -613,7 +626,7 @@ mod tests {
     fn big_sim() -> MapSim {
         MapSim::new(
             TileMap::new(200, 200, SOIL).unwrap(),
-            TerrainDefs::builtin(),
+            Defs::builtin(),
             42,
             1,
         )
@@ -660,12 +673,7 @@ mod tests {
     fn walks_back_when_the_first_guess_was_wrong() {
         // A wall with a gap only at the bottom: the first guesses head
         // straight for the wall.
-        let mut sim = MapSim::new(
-            TileMap::new(60, 30, SOIL).unwrap(),
-            TerrainDefs::builtin(),
-            42,
-            1,
-        );
+        let mut sim = MapSim::new(TileMap::new(60, 30, SOIL).unwrap(), Defs::builtin(), 42, 1);
         for y in 0..26 {
             sim.submit(set(30, y, DEEP_WATER));
         }
@@ -705,7 +713,7 @@ mod tests {
     #[test]
     fn starting_colonists_stand_on_dry_ground() {
         let mut sim = sim();
-        let shallow = TerrainDefs::builtin().id_of("shallow_water").unwrap();
+        let shallow = Defs::builtin().terrain.id_of("shallow_water").unwrap();
         for y in 17..=23 {
             for x in 17..=23 {
                 sim.submit(set(x, y, shallow));

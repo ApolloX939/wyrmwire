@@ -23,6 +23,7 @@ Design: [docs/world/map-generation.md](../../docs/world/map-generation.md)
 
 - Built local map generation in the sim (elevation and moisture noise, rules in `shared/data/mapgen.ron`), with a recorded-map test and a benchmark (about 19 ms for 250x250).
 - Decided on mountains of rock walls and trees, both from noise, with the starting area kept clear.
+- Built mountains (rock walls with rock floor around them), trees from their own noise, and a clear starting area. Trees are plants, on a layer over the terrain.
 
 ## Next
 

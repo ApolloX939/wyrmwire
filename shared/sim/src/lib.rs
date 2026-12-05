@@ -8,6 +8,7 @@ pub mod mapgen;
 pub mod net;
 pub mod orders;
 pub mod path;
+pub mod plant;
 pub mod rng;
 pub mod save;
 pub mod speed;

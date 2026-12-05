@@ -29,8 +29,8 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var tile := Vector2i((get_global_mouse_position() / 32.0).floor())
-	var terrain: String = _map.terrain_name_at(tile.x, tile.y)
-	_tile_label.text = "Tile %d, %d: %s" % [tile.x, tile.y, terrain] if terrain else ""
+	var what: String = _map.tile_name_at(tile.x, tile.y)
+	_tile_label.text = "Tile %d, %d: %s" % [tile.x, tile.y, what] if what else ""
 	var speed: int = _map.speed()
 	var speed_text := "Paused" if speed == 0 else "Speed %dx" % speed
 	_speed_label.text = "%s, tick %d" % [speed_text, _map.tick()]

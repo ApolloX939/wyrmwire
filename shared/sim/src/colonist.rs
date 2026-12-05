@@ -316,7 +316,7 @@ mod tests {
     fn walking_back_shortens_the_trail() {
         let mut walker = walker_with_trail(&[p(0, 0), p(1, 0), p(2, 0)]);
         walker.search = Some(Box::new(
-            Pathfinder::new(&crate::terrain::TerrainDefs::builtin())
+            Pathfinder::new(&crate::data::Defs::builtin())
                 .start_search(
                     &TileMap::new(5, 5, crate::terrain::TerrainId(0)).unwrap(),
                     p(0, 0),

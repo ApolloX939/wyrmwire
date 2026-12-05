@@ -1,0 +1,11 @@
+// Plant types: things that grow on top of the ground, such as trees.
+// Order matters: saves and network messages refer to plants by position
+// in this list, so add new types at the end.
+//
+// passable: whether colonists can walk through it.
+// color: (red, green, blue), how the client draws it until there's art.
+//
+// The numbers are placeholders until balancing.
+[
+    (id: "tree", name: "Tree", passable: false, color: (45, 95, 40)),
+]
