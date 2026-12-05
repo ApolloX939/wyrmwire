@@ -10,6 +10,50 @@
     <circle cx="19" cy="83" r="4" fill="#f2b441"/>
     <circle cx="22" cy="68" r="4" fill="#f2b441"/>
   </g>
-  <text x="152" y="80" font-family="Georgia, 'Times New Roman', serif" font-size="60" font-weight="bold" letter-spacing="1" fill="#14212b">Wyrm<tspan fill="#0f7a5c">wire</tspan></text>
-  <text x="154" y="116" font-family="'Segoe UI', Arial, sans-serif" font-size="18" fill="#4a5963">Old magic. New machines. A living world.</text>
+  <g aria-label="Wyrmwire">
+    <path d="M0 0V6H4V0M2 2V6" transform="translate(160.75 38) scale(7)" fill="none" stroke="#14212b" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2V6H4V2M4 6V8H0" transform="translate(206.25 38) scale(7)" fill="none" stroke="#14212b" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 6V2H4" transform="translate(251.75 38) scale(7)" fill="none" stroke="#14212b" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 6V2H6V6M3 2V6" transform="translate(297.25 38) scale(7)" fill="none" stroke="#14212b" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2V6H6V2M3 4V6" transform="translate(356.75 38) scale(7)" fill="none" stroke="#0f7a5c" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2V6M0 0V0.6" transform="translate(416.25 38) scale(7)" fill="none" stroke="#0f7a5c" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 6V2H4" transform="translate(433.75 38) scale(7)" fill="none" stroke="#0f7a5c" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 4H4V2H0V6H4" transform="translate(479.25 38) scale(7)" fill="none" stroke="#0f7a5c" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+  </g>
+  <g aria-label="Old magic. New machines. A living world.">
+    <path d="M0 0H4V6H0Z" transform="translate(154.25 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 0V6" transform="translate(165.95 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M4 0V6H0V2H4" transform="translate(170.45 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 6V2H6V6M3 2V6" transform="translate(190.25 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2H4V6H0V4H4" transform="translate(205.55 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M4 6V2H0V6H4V8H0" transform="translate(217.25 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2V6M0 0V0.6" transform="translate(228.95 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M4 2H0V6H4" transform="translate(233.45 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 5.4V6" transform="translate(245.15 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 6V0H4V6" transform="translate(257.75 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 4H4V2H0V6H4" transform="translate(269.45 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2V6H6V2M3 4V6" transform="translate(281.15 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 6V2H6V6M3 2V6" transform="translate(304.55 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2H4V6H0V4H4" transform="translate(319.85 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M4 2H0V6H4" transform="translate(331.55 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 0V6M0 2H4V6" transform="translate(343.25 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2V6M0 0V0.6" transform="translate(354.95 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 6V2H4V6" transform="translate(359.45 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 4H4V2H0V6H4" transform="translate(371.15 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M4 2H0V4H4V6H0" transform="translate(382.85 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 5.4V6" transform="translate(394.55 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 6V0H4V6M0 3H4" transform="translate(407.15 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 0V6" transform="translate(426.95 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2V6M0 0V0.6" transform="translate(431.45 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2L2 6L4 2" transform="translate(435.95 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2V6M0 0V0.6" transform="translate(447.65 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 6V2H4V6" transform="translate(452.15 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M4 6V2H0V6H4V8H0" transform="translate(463.85 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2V6H6V2M3 4V6" transform="translate(483.65 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 2H4V6H0Z" transform="translate(498.95 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 6V2H4" transform="translate(510.65 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 0V6" transform="translate(522.35 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M4 0V6H0V2H4" transform="translate(526.85 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+    <path d="M0 5.4V6" transform="translate(538.55 105.2) scale(1.8)" fill="none" stroke="#4a5963" stroke-width="1.1" stroke-linejoin="miter" stroke-linecap="butt"/>
+  </g>
 </svg>

@@ -12,11 +12,13 @@ Old magic. New machines. A living world.
 | `shared/sim/` | Game rules and simulation (`wyrmwire-sim`) |
 | `shared/protocol/` | Network messages (`wyrmwire-protocol`) |
 | `shared/transport/` | Network transport: UDP encrypted with Noise, renet channels (`wyrmwire-transport`) |
+| `assets/branding/` | Icon and logos |
+| `tools/` | Python scripts that build the game's font and the logos |
 | `docs/`, `plans/` | Design docs and per-topic progress |
 
 ## Development
 
-Requirements: Rust (rustup installs the pinned version from `rust-toolchain.toml`), Godot 4.7.2, Node.js (for the spell check), Docker (for the dev stack), and [cargo-make](https://github.com/sagiegurari/cargo-make).
+Requirements: Rust (rustup installs the pinned version from `rust-toolchain.toml`), Godot 4.7.2, Node.js (for the spell check), Python with fontTools and pytest (only to rebuild the font or logos), Docker (for the dev stack), and [cargo-make](https://github.com/sagiegurari/cargo-make).
 
 ```sh
 git config core.hooksPath .githooks   # once per clone: format, lint, and spell checks

@@ -90,6 +90,12 @@ dependencies = ["godot-import"]
 command = "${GODOT}"
 args = ["--headless", "--path", "client/godot", "--script", "res://tests/smoke_test.gd"]
 
+[tasks.godot-font]
+description = "Check that Godot loads the game's font and uses it for all text."
+dependencies = ["godot-import"]
+command = "${GODOT}"
+args = ["--headless", "--path", "client/godot", "--script", "res://tests/font_test.gd"]
+
 [tasks.godot-online]
 description = "Sign up, join, and play the dev world from headless Godot. Needs run-account and run-world (or dev-up) running."
 dependencies = ["godot-import"]
@@ -101,6 +107,23 @@ description = "Build the extension and open the Godot project's main scene."
 dependencies = ["build-client", "godot-version-check"]
 command = "${GODOT}"
 args = ["--path", "client/godot"]
+
+# --- Font and logos (Python, needs fontTools and pytest) ---------------------
+
+[tasks.make-font]
+description = "Rebuild the game's font, client/godot/assets/fonts/wyrmwire.ttf."
+command = "python"
+args = ["tools/make_font.py"]
+
+[tasks.make-logos]
+description = "Redraw the logos in assets/branding with the game's font."
+command = "python"
+args = ["tools/make_logos.py"]
+
+[tasks.test-font]
+description = "Test the font generator."
+command = "python"
+args = ["-m", "pytest", "tools", "-q"]
 
 # --- Everything --------------------------------------------------------------
 

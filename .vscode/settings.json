@@ -12,6 +12,7 @@
     "chacha",
     "clampf",
     "clippy",
+    "cmap",
     "codexes",
     "dalek",
     "datagram",
@@ -26,10 +27,13 @@
     "gdext",
     "gdextension",
     "getrandom",
+    "glyf",
     "halflings",
     "hashbrown",
     "hatchlings",
     "healthcheck",
+    "hhea",
+    "hmtx",
     "isready",
     "keepalive",
     "keepalives",
@@ -39,8 +43,10 @@
     "linejoin",
     "mapgen",
     "minf",
+    "MLHVZ",
     "MSVC",
     "nonblocking",
+    "notdef",
     "oneshot",
     "onready",
     "ORDINALITY",
@@ -48,6 +54,10 @@
     "peekable",
     "Perlin",
     "printerr",
+    "pycache",
+    "pytest",
+    "recalc",
+    "rects",
     "reloadable",
     "replacen",
     "resends",
@@ -66,6 +76,7 @@
     "slotmap",
     "splitmix",
     "sqlx",
+    "subpaths",
     "Swatinem",
     "terraforming",
     "thiserror",
@@ -78,8 +89,9 @@
     "Wyrmwire",
     "zstd"
   ],
-  // Godot .uid files hold random IDs, not words.
+  // Godot .uid files hold random IDs and .import files hold generated settings, not words.
   "cSpell.ignorePaths": [
-    "**/*.uid"
+    "**/*.uid",
+    "**/*.import"
   ]
 }

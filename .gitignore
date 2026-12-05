@@ -33,3 +33,7 @@ rustc-ice-*.txt
 
 # Godot editor cache and imports (regenerated on open)
 client/godot/.godot/
+
+# Python caches (tools/ scripts and their tests)
+__pycache__/
+.pytest_cache/

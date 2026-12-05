@@ -78,6 +78,10 @@ game_speed_3={
 "events": [Object(InputEventKey,"physical_keycode":51)]
 }
 
+[gui]
+
+theme/custom_font="res://assets/fonts/wyrmwire.ttf"
+
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0
