@@ -19,10 +19,10 @@ Design: [docs/game/gameplay-loop.md](../../docs/game/gameplay-loop.md)
 - Decided the first jobs (mining, chopping, hauling), work priorities (checkboxes, with numbered priorities as an option), how move orders and work interact, and how ordered colonists spread out.
 - Decided chopping times and yields, where a colonist stands to work, what happens when items have no room, and that the nearest job is by walking distance. Built marks, jobs with reservations, and priorities in the sim, on the network, and in saves.
 - Decided how hauling works: only marked stacks (work drops mark themselves), loads of up to 75 topped up within 5 steps, filling one stockpile tile then the next, and putting the load down when interrupted. Built it in the sim, on the network, and in saves.
+- Built colonists working on their own: they mine, chop, and haul marked work by their priorities, and players mark work, set stockpiles, and set priorities in the client, alone or online.
 
 ## Next
 
-- Build colonists working on their own (in progress).
 - Review the decisions and summary.
 
 ## Log
@@ -34,3 +34,4 @@ Design: [docs/game/gameplay-loop.md](../../docs/game/gameplay-loop.md)
 - 2026-12-04: Answered the work details; colonists now mine and chop marked work on their own (no client tools yet).
 - 2026-12-04: Players can now mark work and set priorities in the client.
 - 2026-12-05: Answered how hauling works; colonists now haul marked stacks to stockpiles (no client tools yet).
+- 2026-12-05: Players can now haul and set up stockpiles in the client. Colonists working on their own is done.

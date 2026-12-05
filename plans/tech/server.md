@@ -35,6 +35,7 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - Saves carry plants (save format version 2). Older saves are refused with a message to clear the world; `cargo make world-reset` clears the dev world.
 - Saves carry stacks of items (save format version 3).
 - Built work in the sim: marks, finding the nearest job by walking distance, reservations, mining and chopping, and priorities. Saves carry them (save format version 4). Benchmarked, including the worst case of idle colonists with nothing they can reach.
+- Built hauling in the sim: stockpile zones, haul marks, loads, and stockpile room counted per region so colonists only look for hauls they can finish. Saves carry them (save format version 5). Benchmarked: the worst case, hauls with no room anywhere, costs no more than idle colonists without hauling.
 
 ## Next
 
@@ -57,3 +58,4 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - 2026-12-03: Answered hosting questions; the world server now hosts a generated map that players join over the network.
 - 2026-12-03: Checked login tickets when players join.
 - 2026-12-04: Answered saving questions; the world is now saved to PostgreSQL and loaded at startup.
+- 2026-12-05: Built hauling and stockpiles in the sim, and benchmarked them.
