@@ -1,5 +1,10 @@
-# Wyrmwire
-Old magic. New machines. A living world.
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/logo-dark-bg.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/logo-light-bg.svg">
+    <img alt="Wyrmwire: Old magic. New machines. A living world." src="assets/branding/logo-light-bg.svg" width="560">
+  </picture>
+</h1>
 
 ## Layout
 
