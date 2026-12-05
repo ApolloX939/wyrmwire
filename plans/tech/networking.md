@@ -39,6 +39,7 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - Wired the transport into the client: a sans-IO connection driven from a non-blocking UDP socket on Godot's frame.
 - Built the line move command (protocol version 2).
 - Chunks carry a plant layer as well as terrain.
+- Chunks list their stacks of items.
 
 ## Next
 

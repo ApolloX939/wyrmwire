@@ -1,11 +1,12 @@
-//! The tile map: terrain per tile, and a plant on top of some, stored in
-//! 32x32 chunks so saves and network updates can send only the chunks that
-//! changed. Each keeps its own record of changes.
+//! The tile map: terrain per tile, and a plant and a stack of items on top
+//! of some, stored in 32x32 chunks so saves and network updates can send
+//! only the chunks that changed. Each keeps its own record of changes.
 
 use bevy_ecs::resource::Resource;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::item::Stack;
 use crate::plant::PlantId;
 use crate::terrain::TerrainId;
 
@@ -48,6 +49,7 @@ pub struct ChunkPos {
 pub struct Chunk {
     terrain: Box<[TerrainId; CHUNK_TILES]>,
     plants: Box<[Option<PlantId>; CHUNK_TILES]>,
+    stacks: Box<[Option<Stack>; CHUNK_TILES]>,
 }
 
 impl Chunk {
@@ -55,6 +57,7 @@ impl Chunk {
         Self {
             terrain: Box::new([terrain; CHUNK_TILES]),
             plants: Box::new([None; CHUNK_TILES]),
+            stacks: Box::new([None; CHUNK_TILES]),
         }
     }
 
@@ -66,6 +69,11 @@ impl Chunk {
     /// All tiles' plants, row by row, like [`Chunk::tiles`].
     pub fn plants(&self) -> &[Option<PlantId>] {
         &self.plants[..]
+    }
+
+    /// All tiles' stacks of items, row by row, like [`Chunk::tiles`].
+    pub fn stacks(&self) -> &[Option<Stack>] {
+        &self.stacks[..]
     }
 
     /// Terrain at a position inside the chunk (0 to 31 on each side).
@@ -84,6 +92,7 @@ impl Chunk {
 pub(crate) struct ChunkLayers {
     pub terrain: [TerrainId; CHUNK_TILES],
     pub plants: [Option<PlantId>; CHUNK_TILES],
+    pub stacks: [Option<Stack>; CHUNK_TILES],
 }
 
 fn local_index(x: u32, y: u32) -> usize {
@@ -97,7 +106,7 @@ pub enum MapError {
     BadSize { width: u32, height: u32 },
 }
 
-/// The terrain and plants of one map.
+/// The terrain, plants, and items of one map.
 #[derive(Resource, Debug, Clone)]
 pub struct TileMap {
     width: u32,
@@ -199,6 +208,28 @@ impl TileMap {
         true
     }
 
+    /// The items on a tile, or `None` if there are none or it's off the
+    /// map.
+    pub fn stack(&self, pos: TilePos) -> Option<Stack> {
+        let (chunk, local) = self.locate(pos)?;
+        self.chunks[chunk].stacks[local]
+    }
+
+    /// Puts a stack of items on a tile, replacing what was there, or clears
+    /// it with `None`. Returns `false` off the map.
+    pub fn set_stack(&mut self, pos: TilePos, stack: Option<Stack>) -> bool {
+        let Some((chunk, local)) = self.locate(pos) else {
+            return false;
+        };
+        let tile = &mut self.chunks[chunk].stacks[local];
+        if *tile != stack {
+            *tile = stack;
+            self.changed[chunk] = true;
+            self.unsaved[chunk] = true;
+        }
+        true
+    }
+
     /// A chunk, or `None` past the edge.
     pub fn chunk(&self, pos: ChunkPos) -> Option<&Chunk> {
         (pos.x < self.chunks_wide && pos.y < self.chunks_high)
@@ -217,9 +248,13 @@ impl TileMap {
     pub(crate) fn replace_chunk(&mut self, pos: ChunkPos, layers: ChunkLayers) {
         let index = self.chunk_index(pos);
         let chunk = &mut self.chunks[index];
-        if *chunk.terrain != layers.terrain || *chunk.plants != layers.plants {
+        if *chunk.terrain != layers.terrain
+            || *chunk.plants != layers.plants
+            || *chunk.stacks != layers.stacks
+        {
             *chunk.terrain = layers.terrain;
             *chunk.plants = layers.plants;
+            *chunk.stacks = layers.stacks;
             self.changed[index] = true;
             self.unsaved[index] = true;
         }
@@ -276,6 +311,7 @@ fn take_flagged(flags: &mut [bool], chunks_wide: u32) -> Vec<ChunkPos> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::item::{ItemId, Stack};
     use crate::plant::PlantId;
     use crate::terrain::TerrainId;
 
@@ -375,6 +411,27 @@ mod tests {
         let mut map = TileMap::new(10, 10, SOIL).unwrap();
         map.set_plant(TilePos::new(1, 1), None);
         assert!(map.take_changed_chunks().is_empty());
+    }
+
+    #[test]
+    fn stacks_lie_on_tiles() {
+        let stack = Stack {
+            item: ItemId(1),
+            count: 30,
+        };
+        let mut map = TileMap::new(40, 40, SOIL).unwrap();
+        let pos = TilePos::new(2, 33);
+        assert_eq!(map.stack(pos), None);
+        assert!(map.set_stack(pos, Some(stack)));
+        assert_eq!(map.stack(pos), Some(stack));
+        assert_eq!(map.take_changed_chunks(), [ChunkPos { x: 0, y: 1 }]);
+        let chunk = map.chunk(ChunkPos { x: 0, y: 1 }).unwrap();
+        assert_eq!(chunk.stacks().iter().flatten().count(), 1);
+        map.set_stack(pos, Some(stack));
+        assert!(map.take_changed_chunks().is_empty());
+        assert!(map.set_stack(pos, None));
+        assert_eq!(map.stack(pos), None);
+        assert!(!map.set_stack(TilePos::new(0, 40), Some(stack)));
     }
 
     #[test]

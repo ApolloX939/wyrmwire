@@ -10,6 +10,7 @@ use crate::colonist::{
     run_searches, walk,
 };
 use crate::data::Defs;
+use crate::item::{ItemId, NoRoom, drop_items};
 use crate::map::{TileMap, TilePos};
 use crate::orders::{line_slots, match_to_slots};
 use crate::path::{Pathfinder, nearest_tile};
@@ -148,6 +149,16 @@ impl MapSim {
 
     /// Adds a colonist on the passable tile nearest `near`. `None` if the
     /// map has no passable tile.
+    /// Drops items at a tile and the nearest ones with room (see
+    /// [`drop_items`]). If they don't all fit nearby, nothing is dropped.
+    pub fn drop_items(&mut self, at: TilePos, item: ItemId, count: u32) -> Result<(), NoRoom> {
+        self.world.resource_scope(|world, mut map: Mut<TileMap>| {
+            let pathfinder = &world.resource::<MapPathfinder>().0;
+            let items = &world.resource::<MapDefs>().0.items;
+            drop_items(&mut map, pathfinder, items, at, item, count)
+        })
+    }
+
     pub fn spawn_colonist(&mut self, name: &str, near: TilePos) -> Option<ColonistId> {
         let pos = self
             .world
@@ -251,6 +262,11 @@ impl MapSim {
             for plant in chunk.plants() {
                 let value = plant.map_or(0, |p| u32::from(p.0) + 1);
                 hash.write(&value.to_le_bytes());
+            }
+            for stack in chunk.stacks() {
+                let (item, count) = stack.map_or((0, 0), |s| (u32::from(s.item.0) + 1, s.count));
+                hash.write(&item.to_le_bytes());
+                hash.write(&count.to_le_bytes());
             }
         }
         for colonist in self.colonists() {
@@ -444,6 +460,18 @@ mod tests {
         let end = pos(&sim, b);
         assert_ne!(end, TilePos::new(2, 2));
         assert!(end.x.abs_diff(2) <= 1 && end.y.abs_diff(2) <= 1, "{end:?}");
+    }
+
+    #[test]
+    fn dropped_items_are_part_of_the_state() {
+        let defs = Defs::builtin();
+        let wood = defs.items.id_of("wood").unwrap();
+        let map = TileMap::new(40, 40, TerrainId(0)).unwrap();
+        let mut sim = MapSim::new(map.clone(), defs.clone(), 1, 1);
+        sim.drop_items(TilePos::new(3, 3), wood, 80).unwrap();
+        assert_eq!(sim.map().stack(TilePos::new(3, 3)).unwrap().count, 75);
+        assert_eq!(sim.map().stack(TilePos::new(3, 2)).unwrap().count, 5);
+        assert_ne!(sim.state_hash(), MapSim::new(map, defs, 1, 1).state_hash());
     }
 
     #[test]

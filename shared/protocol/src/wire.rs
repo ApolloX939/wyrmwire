@@ -160,6 +160,11 @@ mod tests {
                     length: 1,
                 },
             ],
+            items: vec![WireStack {
+                index: 40,
+                item: 1,
+                count: 75,
+            }],
         };
         vec![
             ServerMessage::Welcome(Welcome { tick: 99 }),
@@ -257,7 +262,7 @@ mod tests {
             width: 160,
             height: 128,
             chunks: (0..20)
-                .map(|i| WireChunk::new(i % 5, i / 5, &checkered, &checkered))
+                .map(|i| WireChunk::new(i % 5, i / 5, &checkered, &checkered, Vec::new()))
                 .collect(),
             colonists: vec![colonist()],
         })

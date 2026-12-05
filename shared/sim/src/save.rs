@@ -10,7 +10,7 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use wyrmwire_protocol::{Run, WireChunk, decode, encode};
+use wyrmwire_protocol::{Run, WireChunk, WireStack, decode, encode};
 
 use crate::colonist::{Name, PathQueue, Position, Walker};
 use crate::data::Defs;
@@ -22,7 +22,7 @@ use crate::rng::SimRng;
 use crate::terrain::TerrainId;
 
 /// The record format this build writes and reads.
-pub const SAVE_VERSION: u8 = 2;
+pub const SAVE_VERSION: u8 = 3;
 
 /// A map's saved state, or the part of it that changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +71,7 @@ struct StateRecord {
 struct ChunkRecord {
     terrain: Vec<Run>,
     plants: Vec<Run>,
+    items: Vec<WireStack>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -99,6 +100,7 @@ impl MapSim {
                 let saved = ChunkRecord {
                     terrain: chunk.terrain,
                     plants: chunk.plants,
+                    items: chunk.items,
                 };
                 (pos, record(&saved))
             })
@@ -204,6 +206,7 @@ fn load_map(save: &MapSave, defs: &Defs) -> Result<TileMap, SaveError> {
             y: pos.y,
             terrain: saved.terrain,
             plants: saved.plants,
+            items: saved.items,
         };
         let (pos, tiles) = decode_chunk(wide, high, &chunk, defs).map_err(|err| damaged(&err))?;
         let index = (pos.y * wide + pos.x) as usize;
@@ -305,6 +308,21 @@ mod tests {
     }
 
     #[test]
+    fn stacks_of_items_are_saved() {
+        let defs = Defs::builtin();
+        let stack = crate::item::Stack {
+            item: defs.items.id_of("stone").unwrap(),
+            count: 75,
+        };
+        let mut map = TileMap::new(40, 40, TerrainId(0)).unwrap();
+        map.set_stack(TilePos::new(35, 2), Some(stack));
+        let mut sim = MapSim::new(map, defs.clone(), 42, 1);
+        let loaded = MapSim::load(&sim.take_save(), defs).unwrap();
+        assert_eq!(loaded.map().stack(TilePos::new(35, 2)), Some(stack));
+        assert_eq!(loaded.state_hash(), sim.state_hash());
+    }
+
+    #[test]
     fn plants_are_saved() {
         let defs = Defs::builtin();
         let tree = defs.plants.id_of("tree");
@@ -369,19 +387,19 @@ mod tests {
         assert_eq!(
             save.state,
             [
-                2, 0, 147, 196, 232, 240, 151, 231, 146, 207, 218, 171, 186, 219, 254, 197, 137,
+                3, 0, 147, 196, 232, 240, 151, 231, 146, 207, 218, 171, 186, 219, 254, 197, 137,
                 153, 215, 251, 2, 1, 1, 0, 2, 2, 3, 0
             ]
         );
         assert_eq!(
             save.colonists[0].1,
             [
-                2, 0, 3, 65, 115, 104, 4, 6, 10, 1, 10, 6, 3, 6, 6, 8, 6, 10, 6, 144, 78, 0, 0
+                3, 0, 3, 65, 115, 104, 4, 6, 10, 1, 10, 6, 3, 6, 6, 8, 6, 10, 6, 144, 78, 0, 0
             ]
         );
-        // A chunk of soil without plants: one run of 1,024 tiles for each
-        // layer.
-        assert_eq!(save.chunks[1].1, [2, 0, 1, 0, 128, 8, 1, 0, 128, 8]);
+        // A chunk of soil without plants or items: one run of 1,024 tiles
+        // for each layer, and no stacks.
+        assert_eq!(save.chunks[1].1, [3, 0, 1, 0, 128, 8, 1, 0, 128, 8, 0]);
     }
 
     #[test]

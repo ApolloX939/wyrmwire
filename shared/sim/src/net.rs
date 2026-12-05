@@ -6,11 +6,12 @@ use bevy_ecs::prelude::*;
 use thiserror::Error;
 use wyrmwire_protocol::{
     ChunkError, MapSnapshot, NO_PLANT, TickUpdate, Tile, WireChunk, WireColonist, WireCommand,
-    WireMotion,
+    WireMotion, WireStack,
 };
 
 use crate::colonist::{Name, Position, Walker};
 use crate::data::Defs;
+use crate::item::{ItemId, Stack};
 use crate::map::{CHUNK_TILES, ChunkLayers, ChunkPos, MapError, TileMap, TilePos};
 use crate::map_sim::{ColonistId, ColonistView, Command, MapSim};
 use crate::plant::PlantId;
@@ -33,6 +34,10 @@ pub enum NetError {
     UnknownTerrain(u16),
     #[error("unknown plant {0}")]
     UnknownPlant(u16),
+    #[error("unknown item {0}")]
+    UnknownItem(u16),
+    #[error("bad stack of items at tile {0} of a chunk")]
+    BadStack(u16),
     #[error("unknown colonist {0}")]
     UnknownColonist(u32),
     #[error("colonist {0} given twice")]
@@ -245,7 +250,19 @@ pub(crate) fn wire_chunk(map: &TileMap, pos: ChunkPos) -> WireChunk {
         .iter()
         .map(|plant| plant.map_or(NO_PLANT, |p| p.0 + 1))
         .collect();
-    WireChunk::new(pos.x, pos.y, &terrain, &plants)
+    let items = chunk
+        .stacks()
+        .iter()
+        .enumerate()
+        .filter_map(|(index, stack)| {
+            stack.map(|stack| WireStack {
+                index: index as u16,
+                item: stack.item.0,
+                count: stack.count,
+            })
+        })
+        .collect();
+    WireChunk::new(pos.x, pos.y, &terrain, &plants, items)
 }
 
 impl TileMap {
@@ -301,6 +318,7 @@ pub(crate) fn decode_chunk(
     let mut layers = ChunkLayers {
         terrain: [TerrainId(0); CHUNK_TILES],
         plants: [None; CHUNK_TILES],
+        stacks: [None; CHUNK_TILES],
     };
     for (tile, id) in layers.terrain.iter_mut().zip(chunk.terrain()?) {
         if usize::from(id) >= defs.terrain.len() {
@@ -316,6 +334,25 @@ pub(crate) fn decode_chunk(
             *tile = Some(PlantId(value - 1));
         }
     }
+    let mut next_index = 0;
+    for stack in &chunk.items {
+        let index = usize::from(stack.index);
+        if index < next_index || index >= CHUNK_TILES {
+            return Err(NetError::BadStack(stack.index));
+        }
+        next_index = index + 1;
+        if usize::from(stack.item) >= defs.items.len() {
+            return Err(NetError::UnknownItem(stack.item));
+        }
+        let item = ItemId(stack.item);
+        if stack.count == 0 || stack.count > defs.items.get(item).stack_limit {
+            return Err(NetError::BadStack(stack.index));
+        }
+        layers.stacks[index] = Some(Stack {
+            item,
+            count: stack.count,
+        });
+    }
     Ok((
         ChunkPos {
             x: chunk.x,
@@ -329,11 +366,12 @@ pub(crate) fn decode_chunk(
 mod tests {
     use super::*;
     use crate::data::Defs;
+    use crate::item::Stack;
     use crate::map::{CHUNK_SIZE, ChunkPos, TileMap, TilePos};
     use crate::map_sim::{ColonistId, ColonistView, Command, MapSim};
     use crate::terrain::TerrainId;
     use wyrmwire_protocol::{
-        MapSnapshot, Run, TickUpdate, Tile, WireChunk, WireColonist, WireCommand,
+        MapSnapshot, Run, TickUpdate, Tile, WireChunk, WireColonist, WireCommand, WireStack,
     };
 
     /// A 70x40 grass map (3x2 chunks) with 3 colonists.
@@ -425,6 +463,30 @@ mod tests {
             other.apply_chunk(chunk, &defs).unwrap();
         }
         assert_eq!(other.plant(TilePos::new(65, 35)), tree);
+    }
+
+    #[test]
+    fn snapshots_carry_stacks_of_items() {
+        let defs = Defs::builtin();
+        let stack = Stack {
+            item: defs.items.id_of("wood").unwrap(),
+            count: 40,
+        };
+        let mut map = TileMap::new(70, 40, rock()).unwrap();
+        map.set_stack(TilePos::new(33, 1), Some(stack));
+        let sim = MapSim::new(map, defs.clone(), 42, 7);
+        let snapshot = sim.snapshot();
+        assert_eq!(
+            snapshot.chunks[1].items,
+            [WireStack {
+                index: 33,
+                item: stack.item.0,
+                count: 40
+            }]
+        );
+        let copy = TileMap::from_snapshot(&snapshot, &defs).unwrap();
+        assert_eq!(copy.stack(TilePos::new(33, 1)), Some(stack));
+        assert_eq!(copy.stack(TilePos::new(32, 1)), None);
     }
 
     #[test]
@@ -712,6 +774,7 @@ mod tests {
                 value: wyrmwire_protocol::NO_PLANT,
                 length: 1024,
             }],
+            items: Vec::new(),
         }
     }
 
@@ -757,6 +820,29 @@ mod tests {
             check(snapshot(40, 10, vec![uniform(0, 0, 0), weeds])),
             NetError::UnknownPlant(bad_plant)
         );
+        let stone = defs.items.id_of("stone").unwrap().0;
+        let stack = |index, item, count| WireStack { index, item, count };
+        for (stacks, why) in [
+            (
+                vec![stack(3, defs.items.len() as u16, 1)],
+                NetError::UnknownItem(defs.items.len() as u16),
+            ),
+            (vec![stack(3, stone, 0)], NetError::BadStack(3)),
+            (vec![stack(3, stone, 76)], NetError::BadStack(3)),
+            (vec![stack(1024, stone, 1)], NetError::BadStack(1024)),
+            (
+                vec![stack(5, stone, 1), stack(5, stone, 1)],
+                NetError::BadStack(5),
+            ),
+            (
+                vec![stack(5, stone, 1), stack(4, stone, 1)],
+                NetError::BadStack(4),
+            ),
+        ] {
+            let mut piled = uniform(1, 0, 0);
+            piled.items = stacks;
+            assert_eq!(check(snapshot(40, 10, vec![uniform(0, 0, 0), piled])), why);
+        }
         let mut short_plants = uniform(1, 0, 0);
         short_plants.plants[0].length = 5;
         assert!(matches!(

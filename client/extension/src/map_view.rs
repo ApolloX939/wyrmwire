@@ -14,6 +14,7 @@ use godot::classes::{INode2D, Image, ImageTexture, Node2D, Sprite2D};
 use godot::prelude::*;
 use wyrmwire_protocol::{Tile, WireCommand};
 use wyrmwire_sim::data::Defs;
+use wyrmwire_sim::item::Stack;
 use wyrmwire_sim::map::{CHUNK_SIZE, Chunk, ChunkPos, TileMap, TilePos};
 use wyrmwire_sim::map_sim::{ColonistId, ColonistView, Command, MapSim};
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
@@ -81,6 +82,25 @@ pub fn chunk_rgb(chunk: &Chunk, defs: &Defs) -> Vec<u8> {
             [color.0, color.1, color.2]
         })
         .collect()
+}
+
+/// The stacks of items on the tiles from `from` to `to` (both included),
+/// row by row. Tiles off the map are skipped.
+pub fn stacks_in(map: &TileMap, from: TilePos, to: TilePos) -> Vec<(TilePos, Stack)> {
+    let x0 = from.x.max(0);
+    let y0 = from.y.max(0);
+    let x1 = to.x.min(map.width() as i32 - 1);
+    let y1 = to.y.min(map.height() as i32 - 1);
+    let mut found = Vec::new();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let pos = TilePos::new(x, y);
+            if let Some(stack) = map.stack(pos) {
+                found.push((pos, stack));
+            }
+        }
+    }
+    found
 }
 
 /// How many of a chunk's tiles are on the map, across and down.
@@ -294,6 +314,49 @@ impl MapView {
         .collect()
     }
 
+    /// The stacks of items on the tiles from `from` to `to` (both
+    /// included), for drawing: each has `tile`, `count`, `name`, and
+    /// `color`.
+    #[func]
+    fn stacks_in(&self, from: Vector2i, to: Vector2i) -> Array<VarDictionary> {
+        let from = TilePos::new(from.x, from.y);
+        let to = TilePos::new(to.x, to.y);
+        let stacks = self
+            .read(|map, _, _| stacks_in(map, from, to))
+            .unwrap_or_default();
+        stacks
+            .into_iter()
+            .map(|(pos, stack)| {
+                let def = self.defs.items.get(stack.item);
+                let c = def.color;
+                let mut info = VarDictionary::new();
+                info.set("tile", Vector2i::new(pos.x, pos.y));
+                info.set("count", i64::from(stack.count));
+                info.set("name", def.name.as_str());
+                info.set("color", Color::from_rgba8(c.0, c.1, c.2, 255));
+                info
+            })
+            .collect()
+    }
+
+    /// Drops items at a tile and the nearest ones with room, by item id
+    /// (such as "stone"). Returns whether they all fit (if not, none are
+    /// dropped). For tests and the sandbox; local maps only.
+    #[func]
+    fn drop_items(&mut self, x: i64, y: i64, item: GString, count: i64) -> bool {
+        let (Ok(x), Ok(y), Ok(count)) = (i32::try_from(x), i32::try_from(y), u32::try_from(count))
+        else {
+            return false;
+        };
+        let Some(item) = self.defs.items.id_of(&item.to_string()) else {
+            return false;
+        };
+        match &mut self.source {
+            Some(Source::Local(sim)) => sim.drop_items(TilePos::new(x, y), item, count).is_ok(),
+            _ => false,
+        }
+    }
+
     /// Runs ticks right away, regardless of speed. For tests; local maps
     /// only.
     #[func]
@@ -502,6 +565,26 @@ mod tests {
         };
         assert_eq!(at(1, 2), color(rock));
         assert_eq!(at(0, 0), color(grass));
+    }
+
+    #[test]
+    fn stacks_are_listed_for_a_rectangle_of_tiles() {
+        let defs = Defs::builtin();
+        let stone = defs.items.id_of("stone").unwrap();
+        let mut map = TileMap::new(40, 40, TerrainId(0)).unwrap();
+        let stack = |count| Stack { item: stone, count };
+        map.set_stack(TilePos::new(2, 2), Some(stack(5)));
+        map.set_stack(TilePos::new(39, 39), Some(stack(6)));
+        map.set_stack(TilePos::new(10, 2), Some(stack(7)));
+        assert_eq!(
+            stacks_in(&map, TilePos::new(-5, 0), TilePos::new(9, 50)),
+            [(TilePos::new(2, 2), stack(5))]
+        );
+        assert_eq!(
+            stacks_in(&map, TilePos::new(0, 0), TilePos::new(100, 100)).len(),
+            3
+        );
+        assert!(stacks_in(&map, TilePos::new(9, 9), TilePos::new(1, 1)).is_empty());
     }
 
     #[test]

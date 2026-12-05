@@ -321,8 +321,38 @@ fn saving(c: &mut Criterion) {
     });
 }
 
+/// Dropping items: onto an empty spot, and next to a crowd of full
+/// stacks of another item, where most nearby tiles have no room.
+fn items(c: &mut Criterion) {
+    let defs = Defs::builtin();
+    let stone = defs.items.id_of("stone").unwrap();
+    let wood = defs.items.id_of("wood").unwrap();
+    c.bench_function("items/drop_100", |b| {
+        b.iter_batched_ref(
+            || sim(250),
+            |sim| black_box(sim.drop_items(TilePos::new(125, 125), stone, 100)),
+            BatchSize::LargeInput,
+        );
+    });
+    let crowded = || {
+        let mut sim = sim(250);
+        for _ in 0..250 {
+            sim.drop_items(TilePos::new(125, 125), wood, 75).unwrap();
+        }
+        sim
+    };
+    c.bench_function("items/drop_100_crowded", |b| {
+        b.iter_batched_ref(
+            crowded,
+            |sim| black_box(sim.drop_items(TilePos::new(125, 125), stone, 100)),
+            BatchSize::LargeInput,
+        );
+    });
+}
+
 criterion_group!(
     benches,
+    items,
     tick,
     state_hash,
     tile_map,

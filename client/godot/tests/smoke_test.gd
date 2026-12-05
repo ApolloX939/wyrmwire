@@ -53,6 +53,8 @@ func _check_map_view() -> bool:
 		return false
 	if not _check_line_order(view):
 		return false
+	if not _check_items(view):
+		return false
 	if view.map_seed() != 42:
 		_fail("expected seed 42, got %s" % view.map_seed())
 		return false
@@ -117,6 +119,32 @@ func _check_line_order(view: Node2D) -> bool:
 		tiles[colonist["tile"]] = true
 	if tiles.size() != 3:
 		_fail("line order put colonists on the same tile: %s" % [tiles.keys()])
+		return false
+	return true
+
+
+# Dropped items fill a tile up to its limit, then spill to the nearest
+# ones; a drop that can't fit nearby leaves nothing.
+func _check_items(view: Node2D) -> bool:
+	var start: Vector2i = view.colonists()[0]["tile"]
+	if not view.drop_items(start.x, start.y, "stone", 100):
+		_fail("100 stone should fit near %s" % start)
+		return false
+	var stacks: Array = view.stacks_in(Vector2i.ZERO, Vector2i(200, 200))
+	var total := 0
+	for stack: Dictionary in stacks:
+		total += stack["count"]
+		if stack["name"] != "Stone":
+			_fail("expected stone, got %s" % stack["name"])
+			return false
+	if total != 100 or stacks.size() != 2:
+		_fail("expected 100 stone in 2 stacks, got %s" % [stacks])
+		return false
+	if view.drop_items(start.x, start.y, "wood", 1_000_000):
+		_fail("a million wood can't fit nearby")
+		return false
+	if view.stacks_in(Vector2i.ZERO, Vector2i(200, 200)).size() != 2:
+		_fail("a drop that didn't fit should leave nothing")
 		return false
 	return true
 

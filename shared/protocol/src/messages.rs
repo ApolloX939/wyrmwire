@@ -121,6 +121,17 @@ pub struct WireChunk {
     pub terrain: Vec<Run>,
     /// Plants: [`NO_PLANT`](crate::NO_PLANT), or the plant id plus 1.
     pub plants: Vec<Run>,
+    /// Stacks of items, by tile index in row order, lowest first.
+    pub items: Vec<WireStack>,
+}
+
+/// Items lying on one tile of a chunk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireStack {
+    /// The tile, in row order: `y * 32 + x` inside the chunk.
+    pub index: u16,
+    pub item: u16,
+    pub count: u16,
 }
 
 /// `length` tiles in a row with the same value.

@@ -99,7 +99,7 @@ fn maps_running_side_by_side_match_maps_run_alone() {
 fn final_state_never_changes() {
     assert_eq!(*run(42).last().unwrap(), RECORDED);
 }
-const RECORDED: u64 = 8824784132906195587;
+const RECORDED: u64 = 3593445782217775747;
 
 #[test]
 fn the_script_moves_the_colonists() {

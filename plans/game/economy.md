@@ -20,6 +20,7 @@ Design: [docs/game/economy.md](../../docs/game/economy.md)
 - Decided how power and mana are generated.
 - Rewrote the Design summary.
 - Decided items lie in one stack per tile (75 for now), and stockpiles accept any item for now.
+- Decided where dropped items land (any walkable tile, within 10 tiles, all or nothing). Built stone and wood, stacks on the map, and dropping.
 
 ## Next
 
@@ -32,3 +33,4 @@ Design: [docs/game/economy.md](../../docs/game/economy.md)
 - 2026-12-02: Answered chain depth, currency, trade post raids, material sources, and power and mana generation.
 - 2026-12-04: Renamed the sky-metal coin to the skybit.
 - 2026-12-04: Answered item stacks and stockpiles.
+- 2026-12-04: Answered where dropped items land and what happens without room.

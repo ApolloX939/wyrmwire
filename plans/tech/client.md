@@ -30,6 +30,7 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - Decided line moves by right-dragging, the work tool bar, and the work tab.
 - Built line moves: right-drag shows where each colonist will stand and sends the order. The smoke and online tests check them.
 - Trees are drawn in their color, and the tile readout names a tile's plant too.
+- Stacks of items are drawn with their counts; the sandbox can drop stone and wood.
 
 ## Next
 

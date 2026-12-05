@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use thiserror::Error;
 
+use crate::item::ItemDefs;
 use crate::plant::PlantDefs;
 use crate::terrain::TerrainDefs;
 
@@ -12,6 +13,7 @@ use crate::terrain::TerrainDefs;
 pub struct Defs {
     pub terrain: TerrainDefs,
     pub plants: PlantDefs,
+    pub items: ItemDefs,
 }
 
 impl Defs {
@@ -20,6 +22,7 @@ impl Defs {
         Self {
             terrain: TerrainDefs::builtin(),
             plants: PlantDefs::builtin(),
+            items: ItemDefs::builtin(),
         }
     }
 }
@@ -41,6 +44,8 @@ pub enum DataError {
     UnknownTerrain(String),
     #[error("unknown plant {0:?}")]
     UnknownPlant(String),
+    #[error("unknown item {0:?}")]
+    UnknownItem(String),
 }
 
 /// Each text id's position in a definitions list, which is its numeric id.

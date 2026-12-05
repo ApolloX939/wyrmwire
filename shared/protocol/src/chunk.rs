@@ -1,8 +1,9 @@
-//! Run-length encoding for a chunk's layers: terrain, and plants.
+//! Run-length encoding for a chunk's layers: terrain, and plants. Stacks
+//! of items are few, so they're listed by tile instead.
 
 use thiserror::Error;
 
-use crate::messages::{Run, WireChunk};
+use crate::messages::{Run, WireChunk, WireStack};
 
 /// Tiles in a chunk: 32 by 32.
 pub const CHUNK_TILES: usize = 32 * 32;
@@ -22,16 +23,17 @@ pub enum ChunkError {
 
 impl WireChunk {
     /// Encodes a chunk's terrain ids and plant values (see [`NO_PLANT`]),
-    /// each in row order, as runs.
+    /// each in row order, as runs, with its stacks of items.
     ///
     /// # Panics
-    /// If either isn't [`CHUNK_TILES`] long.
-    pub fn new(x: u32, y: u32, terrain: &[u16], plants: &[u16]) -> Self {
+    /// If `terrain` or `plants` isn't [`CHUNK_TILES`] long.
+    pub fn new(x: u32, y: u32, terrain: &[u16], plants: &[u16], items: Vec<WireStack>) -> Self {
         Self {
             x,
             y,
             terrain: to_runs(terrain),
             plants: to_runs(plants),
+            items,
         }
     }
 
@@ -127,7 +129,7 @@ mod tests {
         let terrain = [4u16; CHUNK_TILES];
         let mut plants = [NO_PLANT; CHUNK_TILES];
         plants[33] = 1;
-        let chunk = WireChunk::new(1, 2, &terrain, &plants);
+        let chunk = WireChunk::new(1, 2, &terrain, &plants, Vec::new());
         assert_eq!((chunk.x, chunk.y), (1, 2));
         assert_eq!(chunk.terrain, [run(4, 1024)]);
         assert_eq!(chunk.plants, [run(0, 33), run(1, 1), run(0, 990)]);

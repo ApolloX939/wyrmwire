@@ -1,0 +1,12 @@
+// Item types: things that lie on the ground in stacks, such as stone and
+// wood. Order matters: saves and network messages refer to items by
+// position in this list, so add new types at the end.
+//
+// stack_limit: the most of this item one tile can hold (1 to 65535).
+// color: (red, green, blue), how the client draws it until there's art.
+//
+// The numbers are placeholders until balancing.
+[
+    (id: "stone", name: "Stone", stack_limit: 75, color: (165, 160, 150)),
+    (id: "wood", name: "Wood", stack_limit: 75, color: (150, 105, 55)),
+]

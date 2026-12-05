@@ -2,6 +2,7 @@
 
 pub mod colonist;
 pub mod data;
+pub mod item;
 pub mod map;
 pub mod map_sim;
 pub mod mapgen;
