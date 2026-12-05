@@ -41,6 +41,30 @@ pub enum WireCommand {
         from: Tile,
         to: Tile,
     },
+    /// Marks the tiles from `from` to `to` (both included) for work, or
+    /// clears their marks.
+    Mark {
+        from: Tile,
+        to: Tile,
+        tool: WireTool,
+    },
+    /// Sets a colonist's priority for a work type (by its position in the
+    /// fixed order): 0 off, otherwise 1 to 4.
+    SetPriority {
+        colonist: u32,
+        work: u8,
+        priority: u8,
+    },
+    /// Switches between checkboxes and numbered priorities.
+    SetNumberedPriorities { numbered: bool },
+}
+
+/// What a mark command does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WireTool {
+    Mine,
+    Chop,
+    Cancel,
 }
 
 /// From a world server to a client.
@@ -96,6 +120,8 @@ pub struct MapSnapshot {
     /// Every chunk, row by row.
     pub chunks: Vec<WireChunk>,
     pub colonists: Vec<WireColonist>,
+    /// Numbered work priorities instead of checkboxes.
+    pub numbered_priorities: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +135,8 @@ pub struct TickUpdate {
     /// Colonists that only moved along their route.
     pub motion: Vec<WireMotion>,
     pub removed_colonists: Vec<u32>,
+    /// Numbered work priorities instead of checkboxes.
+    pub numbered_priorities: bool,
 }
 
 /// One 32x32 chunk's layers, each run-length encoded row by row.
@@ -123,6 +151,17 @@ pub struct WireChunk {
     pub plants: Vec<Run>,
     /// Stacks of items, by tile index in row order, lowest first.
     pub items: Vec<WireStack>,
+    /// Work marks, by tile index in row order, lowest first.
+    pub marks: Vec<WireMark>,
+}
+
+/// A work mark on one tile of a chunk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireMark {
+    /// The tile, in row order: `y * 32 + x` inside the chunk.
+    pub index: u16,
+    /// 0 mine, 1 chop.
+    pub mark: u8,
 }
 
 /// Items lying on one tile of a chunk.
@@ -167,4 +206,16 @@ pub struct WireColonist {
     pub step_need: u32,
     /// Whether the path is still a best guess.
     pub searching: bool,
+    /// Work priorities by work type, in the fixed order: 0 off, otherwise
+    /// 1 to 4.
+    pub priorities: Vec<u8>,
+    pub job: Option<WireJob>,
+}
+
+/// A colonist's job: a work type (by its position in the fixed order) on
+/// a tile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireJob {
+    pub work: u8,
+    pub target: Tile,
 }

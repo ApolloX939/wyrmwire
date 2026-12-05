@@ -55,9 +55,9 @@ Plan: [plans/tech/networking.md](../../plans/tech/networking.md)
 - A compressed message may unpack to at most 16 MiB.
 - The client's first message, Hello, carries the protocol version and the login ticket. The server answers with Welcome or with Rejected and a reason: version mismatch (with the server's version), bad ticket, ticket expired, ticket for another world, banned, or full. A joined connection that's about to be closed is sent Closing with a reason (so far, only that the account joined elsewhere).
 - Account service messages are protocol types too, with the same format byte. Sign-up, login and recovery carry the protocol version and must come first on a connection. Ticket requests and new recovery codes need a logged-in connection.
-- The map is sent in 32x32 chunks. Each chunk has two layers, terrain and plants, each run-length encoded, and a list of its stacks of items by tile.
-- A tick update holds the chunks that changed and the colonists that changed. A colonist is sent in full when it's new or its route changed. While it walks along a route, only its motion is sent: tile, progress, and how many path tiles are left. The client trims its copy of the path to match.
-- Player commands so far: move a colonist to a tile, move colonists along a line (each colonist once), and set a tile's terrain (for testing). They're checked before they reach the sim: unknown terrain or colonists, or a colonist given twice, are refused.
+- The map is sent in 32x32 chunks. Each chunk has two layers, terrain and plants, each run-length encoded, and lists of its stacks of items and its work marks by tile.
+- A tick update holds the chunks that changed and the colonists that changed. A colonist is sent in full when it's new or its route, job, or priorities changed. Snapshots and tick updates also say whether priorities are numbered. While it walks along a route, only its motion is sent: tile, progress, and how many path tiles are left. The client trims its copy of the path to match.
+- Player commands so far: move a colonist to a tile, move colonists along a line (each colonist once), mark or cancel work in a rectangle, set a colonist's priority for a work type, switch numbered priorities on or off, and set a tile's terrain (for testing). They're checked before they reach the sim: unknown terrain, colonists, or work types, priorities above 4, or a colonist given twice, are refused.
 - Tests record the bytes of sample messages and of a ticket, so a format change fails them until the protocol version (or ticket format) is raised.
 
 Measured on generated maps with 30 colonists walking:
@@ -76,7 +76,7 @@ Transport, measured on the development machine (release build):
 | --- | --- |
 | Full handshake, both sides | 1.4 ms |
 | Server's side of a handshake | 0.69 ms (about 1,400 per second per core) |
-| Seal and open a 1,200-byte packet | 9.3 µs (123 MiB/s) |
+| Seal and open a 1,200-byte packet | 9.3 Âµs (123 MiB/s) |
 | 1 MB of messages through client and server cores | 12 ms (83 MiB/s) |
 
 The server's side of a handshake is what a flood of handshakes from forged addresses costs it. The per-address limit doesn't stop forged addresses, so a flood could use up to about one core per 1,400 handshakes per second.

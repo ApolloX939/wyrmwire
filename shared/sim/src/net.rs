@@ -6,7 +6,7 @@ use bevy_ecs::prelude::*;
 use thiserror::Error;
 use wyrmwire_protocol::{
     ChunkError, MapSnapshot, NO_PLANT, TickUpdate, Tile, WireChunk, WireColonist, WireCommand,
-    WireMotion, WireStack,
+    WireJob, WireMark, WireMotion, WireStack, WireTool,
 };
 
 use crate::colonist::{Name, Position, Walker};
@@ -16,6 +16,7 @@ use crate::map::{CHUNK_TILES, ChunkLayers, ChunkPos, MapError, TileMap, TilePos}
 use crate::map_sim::{ColonistId, ColonistView, Command, MapSim};
 use crate::plant::PlantId;
 use crate::terrain::TerrainId;
+use crate::work::{Job, MAX_PRIORITY, Mark, MarkTool, WORK_TYPES, WorkType, Worker};
 
 /// Why a message from the network was refused.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -38,6 +39,14 @@ pub enum NetError {
     UnknownItem(u16),
     #[error("bad stack of items at tile {0} of a chunk")]
     BadStack(u16),
+    #[error("bad work mark at tile {0} of a chunk")]
+    BadMark(u16),
+    #[error("colonist {0} has bad work priorities or job")]
+    BadColonist(u32),
+    #[error("unknown work type {0}")]
+    UnknownWork(u8),
+    #[error("priority {0} is above {MAX_PRIORITY}")]
+    BadPriority(u8),
     #[error("unknown colonist {0}")]
     UnknownColonist(u32),
     #[error("colonist {0} given twice")]
@@ -68,6 +77,11 @@ impl From<ColonistView> for WireColonist {
             progress: view.progress,
             step_need: view.step_need,
             searching: view.searching,
+            priorities: view.priorities.to_vec(),
+            job: view.job.map(|job| WireJob {
+                work: job.work as u8,
+                target: job.target.into(),
+            }),
         }
     }
 }
@@ -105,9 +119,25 @@ impl ColonistView {
     }
 }
 
-impl From<WireColonist> for ColonistView {
-    fn from(wire: WireColonist) -> Self {
-        Self {
+impl TryFrom<WireColonist> for ColonistView {
+    type Error = NetError;
+
+    /// Refuses priorities that aren't one per work type and 0 to
+    /// [`MAX_PRIORITY`], and jobs of unknown work.
+    fn try_from(wire: WireColonist) -> Result<Self, NetError> {
+        let bad = NetError::BadColonist(wire.id);
+        let priorities: [u8; WORK_TYPES] = wire.priorities.try_into().map_err(|_| bad.clone())?;
+        if priorities.iter().any(|&p| p > MAX_PRIORITY) {
+            return Err(bad);
+        }
+        let job = match wire.job {
+            Some(job) => Some(Job {
+                work: WorkType::from_index(usize::from(job.work)).ok_or(bad)?,
+                target: job.target.into(),
+            }),
+            None => None,
+        };
+        Ok(Self {
             id: ColonistId(wire.id),
             name: wire.name,
             pos: wire.tile.into(),
@@ -115,13 +145,20 @@ impl From<WireColonist> for ColonistView {
             searching: wire.searching,
             progress: wire.progress,
             step_need: wire.step_need,
-        }
+            priorities,
+            job,
+        })
     }
 }
 
-/// Colonists that are new or have a new name or route since the last
-/// update. They're sent in full.
-type NewOrRerouted = Or<(Added<ColonistId>, Changed<Name>, Changed<Walker>)>;
+/// Colonists that are new or have a new name, route, job, or priorities
+/// since the last update. They're sent in full.
+type NewOrRerouted = Or<(
+    Added<ColonistId>,
+    Changed<Name>,
+    Changed<Walker>,
+    Changed<Worker>,
+)>;
 
 impl MapSim {
     /// The whole map and every colonist, for a player joining.
@@ -140,6 +177,7 @@ impl MapSim {
                 .into_iter()
                 .map(WireColonist::from)
                 .collect(),
+            numbered_priorities: self.numbered_priorities(),
         }
     }
 
@@ -183,6 +221,7 @@ impl MapSim {
             motion,
             // Colonists can't be removed yet.
             removed_colonists: Vec::new(),
+            numbered_priorities: self.numbered_priorities(),
         }
     }
 
@@ -202,6 +241,34 @@ impl MapSim {
                 colonist: self.known_colonist(colonist)?,
                 target: target.into(),
             },
+            WireCommand::Mark { from, to, tool } => Command::Mark {
+                from: from.into(),
+                to: to.into(),
+                tool: match tool {
+                    WireTool::Mine => MarkTool::Mine,
+                    WireTool::Chop => MarkTool::Chop,
+                    WireTool::Cancel => MarkTool::Cancel,
+                },
+            },
+            WireCommand::SetPriority {
+                colonist,
+                work,
+                priority,
+            } => {
+                let work =
+                    WorkType::from_index(usize::from(work)).ok_or(NetError::UnknownWork(work))?;
+                if priority > MAX_PRIORITY {
+                    return Err(NetError::BadPriority(priority));
+                }
+                Command::SetPriority {
+                    colonist: self.known_colonist(colonist)?,
+                    work,
+                    priority,
+                }
+            }
+            WireCommand::SetNumberedPriorities { numbered } => {
+                Command::SetNumberedPriorities(numbered)
+            }
             WireCommand::MoveLine {
                 colonists,
                 from,
@@ -262,7 +329,16 @@ pub(crate) fn wire_chunk(map: &TileMap, pos: ChunkPos) -> WireChunk {
             })
         })
         .collect();
-    WireChunk::new(pos.x, pos.y, &terrain, &plants, items)
+    let mut chunk = WireChunk::new(pos.x, pos.y, &terrain, &plants, items);
+    chunk.marks = map
+        .chunk_marks(pos)
+        .into_iter()
+        .map(|(index, mark)| WireMark {
+            index,
+            mark: mark as u8,
+        })
+        .collect();
+    chunk
 }
 
 impl TileMap {
@@ -319,6 +395,7 @@ pub(crate) fn decode_chunk(
         terrain: [TerrainId(0); CHUNK_TILES],
         plants: [None; CHUNK_TILES],
         stacks: [None; CHUNK_TILES],
+        marks: Vec::with_capacity(chunk.marks.len()),
     };
     for (tile, id) in layers.terrain.iter_mut().zip(chunk.terrain()?) {
         if usize::from(id) >= defs.terrain.len() {
@@ -353,6 +430,20 @@ pub(crate) fn decode_chunk(
             count: stack.count,
         });
     }
+    let mut next_index = 0;
+    for mark in &chunk.marks {
+        let index = usize::from(mark.index);
+        let kind = match mark.mark {
+            0 => Mark::Mine,
+            1 => Mark::Chop,
+            _ => return Err(NetError::BadMark(mark.index)),
+        };
+        if index < next_index || index >= CHUNK_TILES {
+            return Err(NetError::BadMark(mark.index));
+        }
+        next_index = index + 1;
+        layers.marks.push((mark.index, kind));
+    }
     Ok((
         ChunkPos {
             x: chunk.x,
@@ -370,8 +461,10 @@ mod tests {
     use crate::map::{CHUNK_SIZE, ChunkPos, TileMap, TilePos};
     use crate::map_sim::{ColonistId, ColonistView, Command, MapSim};
     use crate::terrain::TerrainId;
+    use crate::work::{Mark, MarkTool, WorkType};
     use wyrmwire_protocol::{
-        MapSnapshot, Run, TickUpdate, Tile, WireChunk, WireColonist, WireCommand, WireStack,
+        MapSnapshot, Run, TickUpdate, Tile, WireChunk, WireColonist, WireCommand, WireJob,
+        WireMark, WireStack, WireTool,
     };
 
     /// A 70x40 grass map (3x2 chunks) with 3 colonists.
@@ -421,7 +514,7 @@ mod tests {
         let wire = WireColonist::from(view.clone());
         assert_eq!(wire.id, 0);
         assert_eq!(wire.path.len(), view.path.len());
-        assert_eq!(ColonistView::from(wire), view);
+        assert_eq!(ColonistView::try_from(wire).unwrap(), view);
     }
 
     #[test]
@@ -598,7 +691,7 @@ mod tests {
     fn motion_shortens_a_copy_of_the_path() {
         let mut sim = sim();
         let updates = walk_colonist_1(&mut sim, 40);
-        let mut copy = ColonistView::from(updates[0].colonists[0].clone());
+        let mut copy = ColonistView::try_from(updates[0].colonists[0].clone()).unwrap();
         for update in &updates[1..] {
             copy.apply_motion(&update.motion[0]).unwrap();
         }
@@ -609,7 +702,7 @@ mod tests {
     fn motion_that_does_not_fit_the_path_is_refused() {
         let mut sim = sim();
         let updates = walk_colonist_1(&mut sim, 2);
-        let mut copy = ColonistView::from(updates[0].colonists[0].clone());
+        let mut copy = ColonistView::try_from(updates[0].colonists[0].clone()).unwrap();
         let mut motion = updates[1].motion[0];
         motion.path_left = copy.path.len() as u32 + 1;
         let before = copy.clone();
@@ -633,7 +726,7 @@ mod tests {
             .snapshot()
             .colonists
             .into_iter()
-            .map(ColonistView::from)
+            .map(|c| ColonistView::try_from(c).unwrap())
             .collect();
         sim.tick_update();
         let mut rng = crate::rng::SimRng::new(9);
@@ -649,7 +742,7 @@ mod tests {
             sim.step();
             let update = sim.tick_update();
             for full in update.colonists {
-                let view = ColonistView::from(full);
+                let view = ColonistView::try_from(full).unwrap();
                 let slot = copy.iter_mut().find(|c| c.id == view.id).unwrap();
                 *slot = view;
             }
@@ -775,6 +868,7 @@ mod tests {
                 length: 1024,
             }],
             items: Vec::new(),
+            marks: Vec::new(),
         }
     }
 
@@ -785,7 +879,118 @@ mod tests {
             height,
             chunks,
             colonists: Vec::new(),
+            numbered_priorities: false,
         }
+    }
+
+    #[test]
+    fn wire_work_commands_become_sim_commands() {
+        let mut sim = sim();
+        let wall = Defs::builtin().terrain.id_of("rock_wall").unwrap();
+        sim.submit(Command::SetTerrain {
+            pos: TilePos::new(60, 30),
+            terrain: wall,
+        });
+        sim.submit_wire(WireCommand::Mark {
+            from: Tile { x: 59, y: 29 },
+            to: Tile { x: 61, y: 31 },
+            tool: WireTool::Mine,
+        })
+        .unwrap();
+        sim.submit_wire(WireCommand::SetPriority {
+            colonist: 1,
+            work: WorkType::Chopping as u8,
+            priority: 2,
+        })
+        .unwrap();
+        sim.submit_wire(WireCommand::SetNumberedPriorities { numbered: true })
+            .unwrap();
+        sim.step();
+        assert_eq!(sim.map().mark(TilePos::new(60, 30)), Some(Mark::Mine));
+        assert_eq!(sim.map().marks().count(), 1);
+        assert_eq!(sim.colonist(ColonistId(1)).unwrap().priorities, [3, 2, 3]);
+        assert!(sim.numbered_priorities());
+    }
+
+    #[test]
+    fn bad_wire_work_commands_are_refused() {
+        let mut sim = sim();
+        let set = |colonist, work, priority| WireCommand::SetPriority {
+            colonist,
+            work,
+            priority,
+        };
+        assert_eq!(sim.submit_wire(set(0, 3, 1)), Err(NetError::UnknownWork(3)));
+        assert_eq!(sim.submit_wire(set(0, 0, 5)), Err(NetError::BadPriority(5)));
+        assert_eq!(
+            sim.submit_wire(set(9, 0, 1)),
+            Err(NetError::UnknownColonist(9))
+        );
+    }
+
+    #[test]
+    fn snapshots_carry_marks_jobs_priorities_and_the_mode() {
+        let defs = Defs::builtin();
+        let mut map = TileMap::new(70, 40, TerrainId(0)).unwrap();
+        map.set_terrain(
+            TilePos::new(40, 3),
+            defs.terrain.id_of("rock_wall").unwrap(),
+        );
+        let mut sim = MapSim::new(map, defs.clone(), 42, 7);
+        let ash = sim.spawn_colonist("Ash", TilePos::new(38, 3)).unwrap();
+        sim.submit(Command::Mark {
+            from: TilePos::new(40, 3),
+            to: TilePos::new(40, 3),
+            tool: MarkTool::Mine,
+        });
+        sim.submit(Command::SetNumberedPriorities(true));
+        sim.step();
+        let snapshot = sim.snapshot();
+        assert!(snapshot.numbered_priorities);
+        assert_eq!(
+            snapshot.chunks[1].marks,
+            [WireMark {
+                index: 3 * 32 + 8,
+                mark: 0
+            }]
+        );
+        let copy = TileMap::from_snapshot(&snapshot, &defs).unwrap();
+        assert_eq!(copy.mark(TilePos::new(40, 3)), Some(Mark::Mine));
+        let view = ColonistView::try_from(snapshot.colonists[0].clone()).unwrap();
+        assert_eq!(view, sim.colonist(ash).unwrap());
+        assert_eq!(view.job.unwrap().target, TilePos::new(40, 3));
+        // A new job sends the colonist in full.
+        assert!(sim.tick_update().colonists.iter().any(|c| c.id == ash.0));
+    }
+
+    #[test]
+    fn bad_marks_and_colonists_from_the_server_are_refused() {
+        let defs = Defs::builtin();
+        let check = |s: MapSnapshot| TileMap::from_snapshot(&s, &defs).unwrap_err();
+        let mark = |index, mark| WireMark { index, mark };
+        for (marks, why) in [
+            (vec![mark(3, 2)], NetError::BadMark(3)),
+            (vec![mark(1024, 0)], NetError::BadMark(1024)),
+            (vec![mark(5, 0), mark(5, 1)], NetError::BadMark(5)),
+        ] {
+            let mut marked = uniform(1, 0, 0);
+            marked.marks = marks;
+            assert_eq!(check(snapshot(40, 10, vec![uniform(0, 0, 0), marked])), why);
+        }
+        let mut wire = WireColonist::from(sim().colonist(ColonistId(0)).unwrap());
+        wire.priorities = vec![3, 3];
+        assert_eq!(
+            ColonistView::try_from(wire.clone()),
+            Err(NetError::BadColonist(0))
+        );
+        wire.priorities = vec![3, 3, 5];
+        assert!(ColonistView::try_from(wire.clone()).is_err());
+        wire.priorities = vec![3, 3, 3];
+        wire.job = Some(WireJob {
+            work: 7,
+            target: Tile { x: 1, y: 1 },
+        });
+        assert!(ColonistView::try_from(wire).is_err());
     }
 
     #[test]

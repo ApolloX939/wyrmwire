@@ -4,8 +4,12 @@
 //
 // passable: whether colonists can walk through it.
 // color: (red, green, blue), how the client draws it until there's art.
+// chopping: what chopping it down takes and gives (optional, in
+// `Some(...)`): `work` in ticks (20 a second), and `count` of `item`
+// dropped.
 //
 // The numbers are placeholders until balancing.
 [
-    (id: "tree", name: "Tree", passable: false, color: (45, 95, 40)),
+    (id: "tree", name: "Tree", passable: false, color: (45, 95, 40),
+        chopping: Some((work: 160, item: "wood", count: 25))),
 ]

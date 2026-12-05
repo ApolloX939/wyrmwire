@@ -10,7 +10,7 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use wyrmwire_protocol::{Run, WireChunk, WireStack, decode, encode};
+use wyrmwire_protocol::{Run, WireChunk, WireMark, WireStack, decode, encode};
 
 use crate::colonist::{Name, PathQueue, Position, Walker};
 use crate::data::Defs;
@@ -20,9 +20,10 @@ use crate::net::{decode_chunk, wire_chunk};
 use crate::path::{Search, SearchRecord};
 use crate::rng::SimRng;
 use crate::terrain::TerrainId;
+use crate::work::{Job, WORK_TYPES, WorkState, Worker};
 
 /// The record format this build writes and reads.
-pub const SAVE_VERSION: u8 = 3;
+pub const SAVE_VERSION: u8 = 4;
 
 /// A map's saved state, or the part of it that changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +65,12 @@ struct StateRecord {
     pending: Vec<Command>,
     /// Colonists with a search running, oldest first.
     path_queue: Vec<ColonistId>,
+    numbered_priorities: bool,
+    /// Work done on targets, in ticks.
+    work_progress: Vec<(TilePos, u32)>,
+    /// Targets waiting for room for their items, until a tick.
+    blocked: Vec<(TilePos, u64)>,
+    work_version: u64,
 }
 
 /// One chunk's layers, run-length encoded as on the wire.
@@ -72,6 +79,7 @@ struct ChunkRecord {
     terrain: Vec<Run>,
     plants: Vec<Run>,
     items: Vec<WireStack>,
+    marks: Vec<WireMark>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -84,6 +92,9 @@ struct ColonistRecord {
     progress: u32,
     search: Option<SearchRecord>,
     trail: Vec<TilePos>,
+    priorities: [u8; WORK_TYPES],
+    job: Option<Job>,
+    searched: Option<u64>,
 }
 
 impl MapSim {
@@ -101,10 +112,12 @@ impl MapSim {
                     terrain: chunk.terrain,
                     plants: chunk.plants,
                     items: chunk.items,
+                    marks: chunk.marks,
                 };
                 (pos, record(&saved))
             })
             .collect();
+        let work = self.world.resource::<WorkState>();
         let state = record(&StateRecord {
             rng: self.world.resource::<MapRng>().0.clone(),
             next_colonist_id: self.world.resource::<NextColonistId>().0,
@@ -116,12 +129,24 @@ impl MapSim {
                 .iter()
                 .copied()
                 .collect(),
+            numbered_priorities: work.numbered,
+            work_progress: work
+                .progress
+                .iter()
+                .map(|(&pos, &done)| (pos, done))
+                .collect(),
+            blocked: work
+                .blocked
+                .iter()
+                .map(|(&pos, &until)| (pos, until))
+                .collect(),
+            work_version: work.version,
         });
         let mut colonists: Vec<(u32, Vec<u8>)> = self
             .world
-            .query::<(&ColonistId, &Name, &Position, &Walker)>()
+            .query::<(&ColonistId, &Name, &Position, &Walker, &Worker)>()
             .iter(&self.world)
-            .map(|(id, name, position, walker)| {
+            .map(|(id, name, position, walker, worker)| {
                 let colonist = ColonistRecord {
                     name: name.0.clone(),
                     pos: position.0,
@@ -131,6 +156,9 @@ impl MapSim {
                     progress: walker.progress,
                     search: walker.search.as_ref().map(|search| search.record()),
                     trail: walker.trail.clone(),
+                    priorities: worker.priorities,
+                    job: worker.job,
+                    searched: worker.searched,
                 };
                 (id.0, record(&colonist))
             })
@@ -158,6 +186,12 @@ impl MapSim {
         world.insert_resource(NextColonistId(state.next_colonist_id));
         world.insert_resource(PendingCommands(state.pending));
         world.insert_resource(PathQueue(state.path_queue.into()));
+        world.insert_resource(WorkState {
+            numbered: state.numbered_priorities,
+            progress: state.work_progress.into_iter().collect(),
+            blocked: state.blocked.into_iter().collect(),
+            version: state.work_version,
+        });
         for (id, bytes) in &save.colonists {
             let colonist: ColonistRecord = read(bytes)?;
             let map = world.resource::<TileMap>();
@@ -186,6 +220,11 @@ impl MapSim {
                     search,
                     trail: colonist.trail,
                 },
+                Worker {
+                    priorities: colonist.priorities,
+                    job: colonist.job,
+                    searched: colonist.searched,
+                },
             ));
         }
         Ok(sim)
@@ -207,6 +246,7 @@ fn load_map(save: &MapSave, defs: &Defs) -> Result<TileMap, SaveError> {
             terrain: saved.terrain,
             plants: saved.plants,
             items: saved.items,
+            marks: saved.marks,
         };
         let (pos, tiles) = decode_chunk(wide, high, &chunk, defs).map_err(|err| damaged(&err))?;
         let index = (pos.y * wide + pos.x) as usize;
@@ -255,6 +295,7 @@ mod tests {
     use crate::map_sim::Command;
     use crate::mapgen::{MapGenSettings, MapGenerator};
     use crate::terrain::TerrainId;
+    use crate::work::{MarkTool, WorkType};
 
     const SIDE: u32 = 120;
 
@@ -300,6 +341,42 @@ mod tests {
         assert_eq!(copy.tick(), original.tick());
         assert_eq!(copy.state_hash(), original.state_hash());
         for _ in 0..400 {
+            original.step();
+            copy.step();
+            assert_eq!(copy.colonists(), original.colonists());
+            assert_eq!(copy.state_hash(), original.state_hash());
+        }
+    }
+
+    #[test]
+    fn work_in_progress_is_saved_exactly() {
+        let defs = Defs::builtin();
+        let map = MapGenerator::new(&MapGenSettings::builtin(), &defs)
+            .unwrap()
+            .generate(SIDE, SIDE, 11)
+            .unwrap();
+        let mut original = MapSim::new(map, defs, 11, 0);
+        original.spawn_starting_colonists(5);
+        let first = original.colonists()[0].id;
+        original.submit(Command::SetNumberedPriorities(true));
+        original.submit(Command::SetPriority {
+            colonist: first,
+            work: WorkType::Chopping,
+            priority: 1,
+        });
+        for tool in [MarkTool::Mine, MarkTool::Chop] {
+            original.submit(Command::Mark {
+                from: TilePos::new(0, 0),
+                to: TilePos::new(SIDE as i32 - 1, SIDE as i32 - 1),
+                tool,
+            });
+        }
+        original.run(300);
+        assert!(original.colonists().iter().any(|c| c.job.is_some()));
+        let mut copy = MapSim::load(&original.take_save(), Defs::builtin()).unwrap();
+        assert_eq!(copy.state_hash(), original.state_hash());
+        assert!(copy.numbered_priorities());
+        for _ in 0..600 {
             original.step();
             copy.step();
             assert_eq!(copy.colonists(), original.colonists());
@@ -378,6 +455,12 @@ mod tests {
             colonist: id,
             target: TilePos::new(5, 3),
         });
+        sim.submit(Command::SetNumberedPriorities(true));
+        sim.submit(Command::SetPriority {
+            colonist: id,
+            work: WorkType::Hauling,
+            priority: 2,
+        });
         sim.step();
         sim.submit(Command::SetTerrain {
             pos: TilePos::new(1, 1),
@@ -387,19 +470,20 @@ mod tests {
         assert_eq!(
             save.state,
             [
-                3, 0, 147, 196, 232, 240, 151, 231, 146, 207, 218, 171, 186, 219, 254, 197, 137,
-                153, 215, 251, 2, 1, 1, 0, 2, 2, 3, 0
+                4, 0, 147, 196, 232, 240, 151, 231, 146, 207, 218, 171, 186, 219, 254, 197, 137,
+                153, 215, 251, 2, 1, 1, 0, 2, 2, 3, 0, 1, 0, 0, 2
             ]
         );
         assert_eq!(
             save.colonists[0].1,
             [
-                3, 0, 3, 65, 115, 104, 4, 6, 10, 1, 10, 6, 3, 6, 6, 8, 6, 10, 6, 144, 78, 0, 0
+                4, 0, 3, 65, 115, 104, 4, 6, 10, 1, 10, 6, 3, 6, 6, 8, 6, 10, 6, 144, 78, 0, 0, 3,
+                3, 2, 0, 0
             ]
         );
         // A chunk of soil without plants or items: one run of 1,024 tiles
-        // for each layer, and no stacks.
-        assert_eq!(save.chunks[1].1, [3, 0, 1, 0, 128, 8, 1, 0, 128, 8, 0]);
+        // for each layer, no stacks, and no marks.
+        assert_eq!(save.chunks[1].1, [4, 0, 1, 0, 128, 8, 1, 0, 128, 8, 0, 0]);
     }
 
     #[test]

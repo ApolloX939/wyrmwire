@@ -9,12 +9,13 @@ use tokio::time::Instant;
 use wyrmwire_protocol::ticket::TICKET_LIFETIME_SECS;
 use wyrmwire_protocol::{
     ClientMessage, CloseReason, Hello, MapSnapshot, PROTOCOL_VERSION, RejectReason, ServerMessage,
-    TickUpdate, TicketBody, Tile, WireCommand, decode, encode, ticket_bytes,
+    TickUpdate, TicketBody, Tile, WireCommand, WireTool, decode, encode, ticket_bytes,
 };
 use wyrmwire_sim::data::Defs;
 use wyrmwire_sim::map::{TileMap, TilePos};
 use wyrmwire_sim::map_sim::ColonistView;
 use wyrmwire_sim::terrain::TerrainId;
+use wyrmwire_sim::work::Mark;
 use wyrmwire_transport::{ClientState, Config as TransportConfig, Keypair, PublicKey, UdpClient};
 use wyrmwire_world_server::config::Config;
 use wyrmwire_world_server::server::WorldServer;
@@ -179,7 +180,7 @@ impl Player {
             .colonists
             .iter()
             .cloned()
-            .map(ColonistView::from)
+            .map(|c| ColonistView::try_from(c).unwrap())
             .collect();
         self.last_tick = Some(snapshot.tick);
         snapshot
@@ -213,7 +214,7 @@ impl Player {
                 .unwrap();
         }
         for full in &update.colonists {
-            let view = ColonistView::from(full.clone());
+            let view = ColonistView::try_from(full.clone()).unwrap();
             match self.colonists.iter_mut().find(|c| c.id == view.id) {
                 Some(slot) => *slot = view,
                 None => self.colonists.push(view),
@@ -294,6 +295,42 @@ async fn the_controllers_commands_reach_every_player() {
     for player in [&first, &second] {
         assert_eq!(player.terrain(3, 3), TerrainId(terrain));
         assert_ne!(player.colonists[0].pos, start);
+    }
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn marks_and_priorities_reach_every_player() {
+    let server = TestServer::dev().await;
+    let mut first = Player::connect(&server).await;
+    first.join().await;
+    let mut second = Player::connect(&server).await;
+    second.join().await;
+
+    let tree = Defs::builtin().plants.id_of("tree");
+    let map = first.map.as_ref().unwrap();
+    let pos = (0..64)
+        .flat_map(|y| (0..64).map(move |x| TilePos::new(x, y)))
+        .find(|&pos| map.plant(pos) == tree)
+        .expect("a tree on the dev map");
+    first.command(WireCommand::Mark {
+        from: pos.into(),
+        to: pos.into(),
+        tool: WireTool::Chop,
+    });
+    first.command(WireCommand::SetPriority {
+        colonist: 0,
+        work: 2,
+        priority: 0,
+    });
+    for _ in 0..10 {
+        first.follow(Duration::from_millis(50)).await;
+        second.follow(Duration::from_millis(50)).await;
+    }
+    for player in [&first, &second] {
+        // Chopping takes longer than this, so the mark is still there.
+        assert_eq!(player.map.as_ref().unwrap().mark(pos), Some(Mark::Chop));
+        assert_eq!(player.colonists[0].priorities[2], 0);
     }
     server.stop().await;
 }

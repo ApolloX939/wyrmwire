@@ -13,6 +13,7 @@ use wyrmwire_sim::path::Pathfinder;
 use wyrmwire_sim::rng::SimRng;
 use wyrmwire_sim::save::MapSave;
 use wyrmwire_sim::terrain::TerrainId;
+use wyrmwire_sim::work::MarkTool;
 
 /// Map sizes: RimWorld's medium map, and a large one.
 const SIZES: [u32; 2] = [250, 400];
@@ -135,6 +136,9 @@ fn pathfinding(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("corner_to_corner", size), &size, |b, _| {
             b.iter(|| black_box(finder.find(&map, start, end)));
         });
+        group.bench_with_input(BenchmarkId::new("regions", size), &size, |b, _| {
+            b.iter(|| black_box(finder.regions(&map)));
+        });
         // Wall off the far corner with deep water: the search must explore
         // everything it can reach before settling for the nearest tile.
         let deep = defs.terrain.id_of("deep_water").unwrap();
@@ -186,6 +190,53 @@ fn walking(c: &mut Criterion) {
             },
         );
     }
+    group.finish();
+}
+
+fn working(c: &mut Criterion) {
+    let mut group = c.benchmark_group("tick_working");
+    // Everything marked, colonists finding, walking to and doing jobs.
+    for colonists in [3u32, 30] {
+        group.bench_with_input(
+            BenchmarkId::new("all_marked", colonists),
+            &colonists,
+            |b, &colonists| {
+                let (defs, map) = generated(250);
+                let mut sim = MapSim::new(map, defs, 42, 1);
+                for i in 0..colonists {
+                    sim.spawn_colonist("Ash", TilePos::new(10 + i as i32 * 7, 10));
+                }
+                for tool in [MarkTool::Mine, MarkTool::Chop] {
+                    sim.submit(Command::Mark {
+                        from: TilePos::new(0, 0),
+                        to: TilePos::new(249, 249),
+                        tool,
+                    });
+                }
+                sim.run(20);
+                b.iter(|| sim.step());
+            },
+        );
+    }
+    // The worst case: idle colonists with no job they can reach, and a
+    // change every tick that makes them all look again.
+    group.bench_function("30_idle_searching_every_tick", |b| {
+        let (defs, map) = generated(250);
+        let mut sim = MapSim::new(map, defs, 42, 1);
+        for i in 0..30 {
+            sim.spawn_colonist("Ash", TilePos::new(10 + i * 7, 10));
+        }
+        sim.run(5);
+        let mut flip = false;
+        b.iter(|| {
+            flip = !flip;
+            sim.submit(Command::SetTerrain {
+                pos: TilePos::new(0, 0),
+                terrain: if flip { ROCK } else { GRASS },
+            });
+            sim.step();
+        });
+    });
     group.finish();
 }
 
@@ -359,6 +410,7 @@ criterion_group!(
     mapgen,
     pathfinding,
     walking,
+    working,
     net,
     rng,
     saving

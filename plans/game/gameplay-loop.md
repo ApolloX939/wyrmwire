@@ -17,6 +17,7 @@ Design: [docs/game/gameplay-loop.md](../../docs/game/gameplay-loop.md)
 - Decided "wiped out" means no free colonists, and that ruins and loot remain.
 - Decided the login catch-up is a summary report followed by the event log.
 - Decided the first jobs (mining, chopping, hauling), work priorities (checkboxes, with numbered priorities as an option), how move orders and work interact, and how ordered colonists spread out.
+- Decided chopping times and yields, where a colonist stands to work, what happens when items have no room, and that the nearest job is by walking distance. Built marks, jobs with reservations, and priorities in the sim, on the network, and in saves.
 
 ## Next
 
@@ -29,3 +30,4 @@ Design: [docs/game/gameplay-loop.md](../../docs/game/gameplay-loop.md)
 - 2026-12-02: Answered control, time, goals, joining, and losing. Wrote the summary.
 - 2026-12-02: Answered invite distance, speed and pause, ruins, wipe-out rule, and login catch-up.
 - 2026-12-04: Answered the first jobs, priorities, and move-order spreading.
+- 2026-12-04: Answered the work details; colonists now mine and chop marked work on their own (no client tools yet).

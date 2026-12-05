@@ -353,6 +353,65 @@ impl Pathfinder {
     pub fn nearest_passable(&self, map: &TileMap, pos: TilePos) -> Option<TilePos> {
         nearest_tile(map, pos, |tile| self.passable(map, tile))
     }
+
+    /// Labels each tile with its region: passable tiles that can walk to
+    /// each other share a number from 1 up; impassable tiles get 0.
+    /// Indexed by `y * width + x`.
+    pub fn regions(&self, map: &TileMap) -> Vec<u32> {
+        // On a grid with a border of impassable tiles, so neighbors never
+        // fall off it.
+        let (width, height) = (map.width() as usize, map.height() as usize);
+        let wide = width + 2;
+        let mut passable = vec![false; wide * (height + 2)];
+        for y in 0..height {
+            for x in 0..width {
+                passable[(y + 1) * wide + x + 1] =
+                    self.passable(map, TilePos::new(x as i32, y as i32));
+            }
+        }
+        let mut padded = vec![0u32; passable.len()];
+        let w = wide as isize;
+        // A step and, for a diagonal, the two tiles beside it that must
+        // be open too (as `can_step`).
+        let steps: [(isize, Option<(isize, isize)>); 8] = DIRECTIONS.map(|(dx, dy)| {
+            let (dx, dy) = (dx as isize, dy as isize);
+            let corners = (dx != 0 && dy != 0).then_some((dx, dy * w));
+            (dy * w + dx, corners)
+        });
+        let mut next = 0;
+        let mut open = Vec::new();
+        for y in 1..=height {
+            for x in 1..=width {
+                let first = y * wide + x;
+                if padded[first] != 0 || !passable[first] {
+                    continue;
+                }
+                next += 1;
+                padded[first] = next;
+                open.push(first);
+                while let Some(here) = open.pop() {
+                    for (offset, corners) in steps {
+                        let to = here.wrapping_add_signed(offset);
+                        if passable[to]
+                            && padded[to] == 0
+                            && corners.is_none_or(|(a, b)| {
+                                passable[here.wrapping_add_signed(a)]
+                                    && passable[here.wrapping_add_signed(b)]
+                            })
+                        {
+                            padded[to] = next;
+                            open.push(to);
+                        }
+                    }
+                }
+            }
+        }
+        let mut regions = Vec::with_capacity(width * height);
+        for y in 1..=height {
+            regions.extend_from_slice(&padded[y * wide + 1..y * wide + 1 + width]);
+        }
+        regions
+    }
 }
 
 /// The tile nearest to `pos` (by walking distance on open ground) that
@@ -433,6 +492,29 @@ mod tests {
 
     fn tiles(path: &Path) -> Vec<(i32, i32)> {
         path.tiles.iter().map(|p| (p.x, p.y)).collect()
+    }
+
+    #[test]
+    fn regions_are_the_tiles_that_can_walk_to_each_other() {
+        // Water splits the map; the diagonal gap at the bottom is too
+        // tight to squeeze through.
+        let w = world(&[
+            "..~..", //
+            "..~..", //
+            "...~.", //
+            "~~~~.", //
+            ".~...", //
+        ]);
+        let regions = Pathfinder::new(&w.defs).regions(&w.map);
+        let at = |x: usize, y: usize| regions[y * 5 + x];
+        assert_eq!(at(2, 0), 0);
+        let (left, right) = (at(0, 0), at(3, 0));
+        assert!(left != 0 && right != 0 && left != right);
+        assert_eq!(at(2, 2), left);
+        assert_eq!(at(4, 4), right);
+        assert_eq!(at(2, 4), right);
+        let corner = at(0, 4);
+        assert!(corner != 0 && corner != left && corner != right);
     }
 
     #[test]

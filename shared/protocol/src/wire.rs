@@ -121,6 +121,17 @@ mod tests {
                 tile: Tile { x: 1, y: 2 },
                 terrain: 5,
             }),
+            ClientMessage::Command(WireCommand::Mark {
+                from: Tile { x: 1, y: 2 },
+                to: Tile { x: -3, y: 4 },
+                tool: WireTool::Cancel,
+            }),
+            ClientMessage::Command(WireCommand::SetPriority {
+                colonist: 3,
+                work: 1,
+                priority: 4,
+            }),
+            ClientMessage::Command(WireCommand::SetNumberedPriorities { numbered: true }),
         ]
     }
 
@@ -133,6 +144,11 @@ mod tests {
             progress: 30_000,
             step_need: 100_000,
             searching: true,
+            priorities: vec![3, 0, 1],
+            job: Some(WireJob {
+                work: 1,
+                target: Tile { x: 12, y: 13 },
+            }),
         }
     }
 
@@ -165,6 +181,7 @@ mod tests {
                 item: 1,
                 count: 75,
             }],
+            marks: vec![WireMark { index: 41, mark: 1 }],
         };
         vec![
             ServerMessage::Welcome(Welcome { tick: 99 }),
@@ -178,6 +195,7 @@ mod tests {
                 height: 70,
                 chunks: vec![chunk.clone()],
                 colonists: vec![colonist()],
+                numbered_priorities: true,
             }),
             ServerMessage::TickUpdate(TickUpdate {
                 tick: 6,
@@ -192,6 +210,7 @@ mod tests {
                     searching: false,
                 }],
                 removed_colonists: vec![4],
+                numbered_priorities: false,
             }),
         ]
     }
@@ -265,6 +284,7 @@ mod tests {
                 .map(|i| WireChunk::new(i % 5, i / 5, &checkered, &checkered, Vec::new()))
                 .collect(),
             colonists: vec![colonist()],
+            numbered_priorities: false,
         })
     }
 

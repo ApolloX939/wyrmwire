@@ -52,7 +52,7 @@ Plan: [plans/tech/account-service.md](../../plans/tech/account-service.md)
 - Argon2 checks run off the network loop, so a slow login doesn't hold up other connections. Sign-up, login, recovery and new codes run as jobs on Tokio's blocking pool, at most one per CPU core at a time. Tickets are signed right in the loop.
 - Each request gets exactly one reply, in order: while a connection's job runs, its later requests wait. Signing up also logs in. A client that sends a message the service can't decode is disconnected. A device that logged in elsewhere gets a notice and is disconnected a second later.
 
-Measured (release build): issuing a ticket takes 45 µs, checking one 115 µs (once per join, on the world server), and a login at the production Argon2 cost 58 ms of a core, so about 17 logins a second per core.
+Measured (release build): issuing a ticket takes 45 Âµs, checking one 115 Âµs (once per join, on the world server), and a login at the production Argon2 cost 58 ms of a core, so about 17 logins a second per core.
 - World servers register their address and public key on startup, using a host token, and send regular heartbeats. The service gives clients the world list and server keys.
 - A host generates the host token in the client, from their account, and puts it in the world server's TOML config. The host can revoke it from the client.
 

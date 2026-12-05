@@ -34,6 +34,7 @@ Design: [docs/tech/server.md](../../docs/tech/server.md)
 - Built saving: the sim's save and load, the saver, the in-memory and PostgreSQL stores, saving in the server and the binary, and the dev configs. Tested with unit tests, a save-load determinism test, database tests, the binary saving and loading again, and benchmarks.
 - Saves carry plants (save format version 2). Older saves are refused with a message to clear the world; `cargo make world-reset` clears the dev world.
 - Saves carry stacks of items (save format version 3).
+- Built work in the sim: marks, finding the nearest job by walking distance, reservations, mining and chopping, and priorities. Saves carry them (save format version 4). Benchmarked, including the worst case of idle colonists with nothing they can reach.
 
 ## Next
 

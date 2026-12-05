@@ -6,6 +6,7 @@ use wyrmwire_sim::map::{TileMap, TilePos};
 use wyrmwire_sim::map_sim::{ColonistId, Command, MapSim};
 use wyrmwire_sim::rng::SimRng;
 use wyrmwire_sim::terrain::TerrainId;
+use wyrmwire_sim::work::{MarkTool, WorkType};
 
 const TICKS: u64 = 1_000;
 
@@ -13,24 +14,57 @@ const TICKS: u64 = 1_000;
 fn scripted(seed: u64) -> (MapSim, Vec<(u64, Command)>) {
     let defs = Defs::builtin();
     let fill = defs.terrain.id_of("grass").unwrap();
-    let map = TileMap::new(100, 70, fill).unwrap();
+    let mut map = TileMap::new(100, 70, fill).unwrap();
     let mut script_rng = SimRng::new(seed ^ 0xC0FFEE);
+    let tree = defs.plants.id_of("tree");
+    for _ in 0..400 {
+        let pos = TilePos::new(script_rng.below(100) as i32, script_rng.below(70) as i32);
+        map.set_plant(pos, tree);
+    }
     let script = (0..300)
         .map(|_| {
-            let tick = script_rng.below(TICKS);
+            let kind = script_rng.below(10);
+            // Move orders come early, leaving time for work.
+            let tick = script_rng.below(if kind == 3 { TICKS / 3 } else { TICKS });
             let pos = TilePos::new(
                 script_rng.range(-2, 101) as i32,
                 script_rng.range(-2, 71) as i32,
             );
-            // Half terrain changes, half move orders for the 3 colonists.
-            let command = if script_rng.chance_percent(50) {
-                let terrain = TerrainId(script_rng.below(defs.terrain.len() as u64) as u16);
-                Command::SetTerrain { pos, terrain }
-            } else {
-                let colonist = ColonistId(script_rng.below(3) as u32);
-                Command::MoveTo {
+            // Terrain changes, move orders for the 3 colonists, mine and
+            // chop marks (and cancels), and priorities.
+            let colonist = ColonistId(script_rng.below(3) as u32);
+            let command = match kind {
+                0..3 => {
+                    let terrain = TerrainId(script_rng.below(defs.terrain.len() as u64) as u16);
+                    Command::SetTerrain { pos, terrain }
+                }
+                3 => Command::MoveTo {
                     colonist,
                     target: pos,
+                },
+                4..9 => {
+                    let to = TilePos::new(
+                        pos.x + script_rng.range(-15, 16) as i32,
+                        pos.y + script_rng.range(-15, 16) as i32,
+                    );
+                    let tool = [MarkTool::Mine, MarkTool::Chop, MarkTool::Cancel]
+                        [script_rng.below(3) as usize];
+                    Command::Mark {
+                        from: pos,
+                        to,
+                        tool,
+                    }
+                }
+                _ => {
+                    if script_rng.chance_percent(20) {
+                        Command::SetNumberedPriorities(script_rng.chance_percent(50))
+                    } else {
+                        Command::SetPriority {
+                            colonist,
+                            work: WorkType::ALL[script_rng.below(3) as usize],
+                            priority: script_rng.below(5) as u8,
+                        }
+                    }
                 }
             };
             (tick, command)
@@ -99,7 +133,7 @@ fn maps_running_side_by_side_match_maps_run_alone() {
 fn final_state_never_changes() {
     assert_eq!(*run(42).last().unwrap(), RECORDED);
 }
-const RECORDED: u64 = 3593445782217775747;
+const RECORDED: u64 = 12175288042012251073;
 
 #[test]
 fn the_script_moves_the_colonists() {
@@ -108,6 +142,7 @@ fn the_script_moves_the_colonists() {
     script.sort_by_key(|(tick, _)| *tick);
     let mut script = script.into_iter().peekable();
     let mut walked = 0;
+    let mut working = 0;
     for tick in 0..TICKS {
         while let Some((_, command)) = script.next_if(|(at, _)| *at == tick) {
             sim.submit(command);
@@ -118,9 +153,20 @@ fn the_script_moves_the_colonists() {
             .iter()
             .filter(|c| !c.path.is_empty())
             .count();
+        working += sim.colonists().iter().filter(|c| c.job.is_some()).count();
     }
     let end: Vec<_> = sim.colonists().iter().map(|c| c.pos).collect();
     assert_ne!(start, end);
+    // Some marked work got done: its items lie on the map.
+    let stacks = (0..70)
+        .flat_map(|y| (0..100).map(move |x| TilePos::new(x, y)))
+        .filter(|&pos| sim.map().stack(pos).is_some())
+        .count();
+    assert!(stacks > 0, "no work was finished");
+    assert!(
+        working > 500,
+        "colonists had a job for only {working} colonist-ticks"
+    );
     assert!(
         walked > 500,
         "colonists walked for only {walked} colonist-ticks"

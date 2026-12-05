@@ -26,6 +26,7 @@ pub enum StateError {
 pub struct WorldState {
     map: TileMap,
     colonists: Vec<ColonistView>,
+    numbered_priorities: bool,
     tick: u64,
     changed: Vec<ChunkPos>,
 }
@@ -43,8 +44,9 @@ impl WorldState {
                 .colonists
                 .iter()
                 .cloned()
-                .map(ColonistView::from)
-                .collect(),
+                .map(ColonistView::try_from)
+                .collect::<Result<_, _>>()?,
+            numbered_priorities: snapshot.numbered_priorities,
             tick: snapshot.tick,
             changed,
         })
@@ -69,7 +71,7 @@ impl WorldState {
             }
         }
         for full in &update.colonists {
-            let view = ColonistView::from(full.clone());
+            let view = ColonistView::try_from(full.clone())?;
             match self.colonist_mut(full.id) {
                 Some(slot) => *slot = view,
                 None => self.colonists.push(view),
@@ -82,6 +84,7 @@ impl WorldState {
         }
         self.colonists
             .retain(|c| !update.removed_colonists.contains(&c.id.0));
+        self.numbered_priorities = update.numbered_priorities;
         self.tick = update.tick;
         Ok(())
     }
@@ -92,6 +95,11 @@ impl WorldState {
 
     pub fn colonists(&self) -> &[ColonistView] {
         &self.colonists
+    }
+
+    /// Whether work priorities are numbers rather than checkboxes.
+    pub fn numbered_priorities(&self) -> bool {
+        self.numbered_priorities
     }
 
     /// The last tick applied.
@@ -116,6 +124,7 @@ mod tests {
     use wyrmwire_sim::map_sim::{Command, MapSim};
     use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
     use wyrmwire_sim::terrain::TerrainId;
+    use wyrmwire_sim::work::MarkTool;
 
     /// A server-side map to take snapshots and updates from.
     fn server() -> MapSim {
@@ -169,6 +178,31 @@ mod tests {
             state.apply(&step(&mut server), &defs).unwrap();
         }
         assert_eq!(state.tick(), server.tick());
+        assert_eq!(state.colonists(), &server.colonists()[..]);
+    }
+
+    #[test]
+    fn marks_jobs_and_the_priority_mode_follow_the_server() {
+        let mut server = server();
+        let mut state = joined(&mut server);
+        let defs = Defs::builtin();
+        assert!(!state.numbered_priorities());
+        server.submit(Command::SetNumberedPriorities(true));
+        for tool in [MarkTool::Mine, MarkTool::Chop] {
+            server.submit(Command::Mark {
+                from: TilePos::new(0, 0),
+                to: TilePos::new(69, 39),
+                tool,
+            });
+        }
+        for _ in 0..50 {
+            state.apply(&step(&mut server), &defs).unwrap();
+        }
+        assert!(state.numbered_priorities());
+        let marks: Vec<_> = server.map().marks().collect();
+        assert!(!marks.is_empty());
+        assert_eq!(state.map().marks().collect::<Vec<_>>(), marks);
+        assert!(server.colonists().iter().any(|c| c.job.is_some()));
         assert_eq!(state.colonists(), &server.colonists()[..]);
     }
 

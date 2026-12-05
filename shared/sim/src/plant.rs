@@ -24,6 +24,18 @@ pub struct PlantDef {
     /// Whether colonists can walk through it.
     pub passable: bool,
     pub color: Rgb,
+    /// What chopping it down takes and gives, if it can be chopped.
+    #[serde(default)]
+    pub chopping: Option<Chopping>,
+}
+
+/// Chopping down a plant: `work` ticks give `count` of `item`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chopping {
+    pub work: u32,
+    pub item: String,
+    pub count: u32,
 }
 
 /// All plant types.

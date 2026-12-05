@@ -14,6 +14,7 @@ pub mod rng;
 pub mod save;
 pub mod speed;
 pub mod terrain;
+pub mod work;
 
 /// Full-detail simulation ticks per second at normal game speed.
 /// The host's game speed setting scales this.

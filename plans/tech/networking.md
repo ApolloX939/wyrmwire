@@ -40,6 +40,7 @@ Design: [docs/tech/networking.md](../../docs/tech/networking.md)
 - Built the line move command (protocol version 2).
 - Chunks carry a plant layer as well as terrain.
 - Chunks list their stacks of items.
+- Chunks list their work marks; colonists carry their priorities and job; commands mark work and set priorities.
 
 ## Next
 

@@ -1,6 +1,9 @@
-//! The tile map: terrain per tile, and a plant and a stack of items on top
-//! of some, stored in 32x32 chunks so saves and network updates can send
-//! only the chunks that changed. Each keeps its own record of changes.
+//! The tile map: terrain per tile, and a plant, a stack of items, and a
+//! work mark on top of some, stored in 32x32 chunks so saves and network
+//! updates can send only the chunks that changed. Each keeps its own
+//! record of changes.
+
+use std::collections::BTreeMap;
 
 use bevy_ecs::resource::Resource;
 use serde::{Deserialize, Serialize};
@@ -9,6 +12,7 @@ use thiserror::Error;
 use crate::item::Stack;
 use crate::plant::PlantId;
 use crate::terrain::TerrainId;
+use crate::work::Mark;
 
 /// Tiles along each side of a chunk.
 pub const CHUNK_SIZE: u32 = 32;
@@ -93,6 +97,8 @@ pub(crate) struct ChunkLayers {
     pub terrain: [TerrainId; CHUNK_TILES],
     pub plants: [Option<PlantId>; CHUNK_TILES],
     pub stacks: [Option<Stack>; CHUNK_TILES],
+    /// Work marks by tile index, lowest first.
+    pub marks: Vec<(u16, Mark)>,
 }
 
 fn local_index(x: u32, y: u32) -> usize {
@@ -106,7 +112,7 @@ pub enum MapError {
     BadSize { width: u32, height: u32 },
 }
 
-/// The terrain, plants, and items of one map.
+/// The terrain, plants, items, and work marks of one map.
 #[derive(Resource, Debug, Clone)]
 pub struct TileMap {
     width: u32,
@@ -119,6 +125,8 @@ pub struct TileMap {
     changed: Vec<bool>,
     /// Changed since the last save. A new map is all unsaved.
     unsaved: Vec<bool>,
+    /// Work marks, few, by (y, x) so a row's are together.
+    marks: BTreeMap<(i32, i32), Mark>,
 }
 
 impl TileMap {
@@ -134,6 +142,7 @@ impl TileMap {
             chunks: vec![Chunk::filled(fill); count],
             changed: vec![false; count],
             unsaved: vec![true; count],
+            marks: BTreeMap::new(),
         })
     }
 
@@ -230,6 +239,49 @@ impl TileMap {
         true
     }
 
+    /// The work mark on a tile, if any.
+    pub fn mark(&self, pos: TilePos) -> Option<Mark> {
+        self.marks.get(&(pos.y, pos.x)).copied()
+    }
+
+    /// Marks a tile for work, or clears its mark with `None`. Returns
+    /// `false` off the map.
+    pub fn set_mark(&mut self, pos: TilePos, mark: Option<Mark>) -> bool {
+        let Some((chunk, _)) = self.locate(pos) else {
+            return false;
+        };
+        let old = match mark {
+            Some(mark) => self.marks.insert((pos.y, pos.x), mark),
+            None => self.marks.remove(&(pos.y, pos.x)),
+        };
+        if old != mark {
+            self.changed[chunk] = true;
+            self.unsaved[chunk] = true;
+        }
+        true
+    }
+
+    /// All work marks, row by row.
+    pub fn marks(&self) -> impl Iterator<Item = (TilePos, Mark)> + '_ {
+        self.marks
+            .iter()
+            .map(|(&(y, x), &mark)| (TilePos::new(x, y), mark))
+    }
+
+    /// A chunk's work marks, by tile index in row order (`y * 32 + x`
+    /// inside the chunk), lowest first.
+    pub fn chunk_marks(&self, pos: ChunkPos) -> Vec<(u16, Mark)> {
+        let (x0, y0) = ((pos.x * CHUNK_SIZE) as i32, (pos.y * CHUNK_SIZE) as i32);
+        let size = CHUNK_SIZE as i32;
+        let mut found = Vec::new();
+        for y in y0..y0 + size {
+            for (&(_, x), &mark) in self.marks.range((y, x0)..(y, x0 + size)) {
+                found.push((((y - y0) * size + (x - x0)) as u16, mark));
+            }
+        }
+        found
+    }
+
     /// A chunk, or `None` past the edge.
     pub fn chunk(&self, pos: ChunkPos) -> Option<&Chunk> {
         (pos.x < self.chunks_wide && pos.y < self.chunks_high)
@@ -247,16 +299,36 @@ impl TileMap {
     /// If the chunk is past the edge.
     pub(crate) fn replace_chunk(&mut self, pos: ChunkPos, layers: ChunkLayers) {
         let index = self.chunk_index(pos);
+        let marks_differ = self.chunk_marks(pos) != layers.marks;
         let chunk = &mut self.chunks[index];
         if *chunk.terrain != layers.terrain
             || *chunk.plants != layers.plants
             || *chunk.stacks != layers.stacks
+            || marks_differ
         {
             *chunk.terrain = layers.terrain;
             *chunk.plants = layers.plants;
             *chunk.stacks = layers.stacks;
             self.changed[index] = true;
             self.unsaved[index] = true;
+        }
+        if marks_differ {
+            let size = CHUNK_SIZE as i32;
+            let (x0, y0) = (pos.x as i32 * size, pos.y as i32 * size);
+            for y in y0..y0 + size {
+                let row: Vec<(i32, i32)> = self
+                    .marks
+                    .range((y, x0)..(y, x0 + size))
+                    .map(|(&key, _)| key)
+                    .collect();
+                for key in row {
+                    self.marks.remove(&key);
+                }
+            }
+            for (index, mark) in layers.marks {
+                let (dx, dy) = (i32::from(index) % size, i32::from(index) / size);
+                self.marks.insert((y0 + dy, x0 + dx), mark);
+            }
         }
     }
 
@@ -314,6 +386,7 @@ mod tests {
     use crate::item::{ItemId, Stack};
     use crate::plant::PlantId;
     use crate::terrain::TerrainId;
+    use crate::work::Mark;
 
     const SOIL: TerrainId = TerrainId(0);
     const ROCK: TerrainId = TerrainId(3);
@@ -432,6 +505,28 @@ mod tests {
         assert!(map.set_stack(pos, None));
         assert_eq!(map.stack(pos), None);
         assert!(!map.set_stack(TilePos::new(0, 40), Some(stack)));
+    }
+
+    #[test]
+    fn marks_lie_on_tiles_and_are_listed_by_chunk() {
+        let mut map = TileMap::new(70, 40, SOIL).unwrap();
+        assert!(map.set_mark(TilePos::new(33, 2), Some(Mark::Mine)));
+        assert!(map.set_mark(TilePos::new(32, 1), Some(Mark::Chop)));
+        assert!(map.set_mark(TilePos::new(64, 1), Some(Mark::Chop)));
+        assert_eq!(map.mark(TilePos::new(33, 2)), Some(Mark::Mine));
+        assert_eq!(
+            map.take_changed_chunks(),
+            [ChunkPos { x: 1, y: 0 }, ChunkPos { x: 2, y: 0 }]
+        );
+        assert_eq!(
+            map.chunk_marks(ChunkPos { x: 1, y: 0 }),
+            [(32, Mark::Chop), (65, Mark::Mine)]
+        );
+        map.set_mark(TilePos::new(33, 2), Some(Mark::Mine));
+        assert!(map.take_changed_chunks().is_empty());
+        assert!(map.set_mark(TilePos::new(33, 2), None));
+        assert_eq!(map.marks().count(), 2);
+        assert!(!map.set_mark(TilePos::new(70, 0), Some(Mark::Mine)));
     }
 
     #[test]

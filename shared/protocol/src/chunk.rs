@@ -34,6 +34,7 @@ impl WireChunk {
             terrain: to_runs(terrain),
             plants: to_runs(plants),
             items,
+            marks: Vec::new(),
         }
     }
 

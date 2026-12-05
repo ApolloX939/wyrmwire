@@ -33,6 +33,20 @@ pub struct TerrainDef {
     /// Water: colonists don't start in it.
     #[serde(default)]
     pub water: bool,
+    /// What mining it takes and gives, if it can be mined.
+    #[serde(default)]
+    pub mining: Option<Mining>,
+}
+
+/// Mining a terrain type: `work` ticks give `count` of `item` and leave
+/// the terrain `leaves`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mining {
+    pub work: u32,
+    pub item: String,
+    pub count: u32,
+    pub leaves: String,
 }
 
 /// All terrain types.

@@ -16,6 +16,10 @@ use crate::orders::{line_slots, match_to_slots};
 use crate::path::{Pathfinder, nearest_tile};
 use crate::rng::SimRng;
 use crate::terrain::{TerrainDefs, TerrainId};
+use crate::work::{
+    Job, MAX_PRIORITY, MarkTool, WORK_TYPES, WorkState, WorkType, Worker, apply_marks, do_work,
+    find_work,
+};
 
 /// Placeholder colonist names, embedded in every binary.
 const NAMES: &str = include_str!("../../data/names.ron");
@@ -42,6 +46,25 @@ pub enum Command {
         from: TilePos,
         to: TilePos,
     },
+    /// Marks the tiles from `from` to `to` (both included, any corners,
+    /// clipped to the map) for work, or clears their marks. A mark goes
+    /// only on a tile it fits.
+    Mark {
+        from: TilePos,
+        to: TilePos,
+        tool: MarkTool,
+    },
+    /// Sets a colonist's priority for a work type: 0 off, otherwise 1 to
+    /// [`MAX_PRIORITY`](crate::work::MAX_PRIORITY) (higher numbers are
+    /// clamped). Ignored for unknown colonists.
+    SetPriority {
+        colonist: ColonistId,
+        work: WorkType,
+        priority: u8,
+    },
+    /// Switches between checkboxes (checked work in the fixed order) and
+    /// numbered priorities. The numbers are kept either way.
+    SetNumberedPriorities(bool),
 }
 
 /// A colonist as seen from outside the sim.
@@ -58,6 +81,9 @@ pub struct ColonistView {
     /// Progress into the next step, out of `step_need` (0 when standing).
     pub progress: u32,
     pub step_need: u32,
+    /// Work priorities, by work type (see [`Worker`]).
+    pub priorities: [u8; WORK_TYPES],
+    pub job: Option<Job>,
 }
 
 /// The map's definitions: terrain and plants.
@@ -100,8 +126,9 @@ impl MapSim {
         world.insert_resource(PendingCommands::default());
         world.insert_resource(PathBudget(PATH_BUDGET));
         world.insert_resource(PathQueue::default());
+        world.insert_resource(WorkState::default());
         let mut schedule = Schedule::default();
-        schedule.add_systems((apply_commands, run_searches, walk).chain());
+        schedule.add_systems((apply_commands, find_work, run_searches, walk, do_work).chain());
         Self { world, schedule }
     }
 
@@ -147,8 +174,6 @@ impl MapSim {
         &self.world.resource::<MapDefs>().0
     }
 
-    /// Adds a colonist on the passable tile nearest `near`. `None` if the
-    /// map has no passable tile.
     /// Drops items at a tile and the nearest ones with room (see
     /// [`drop_items`]). If they don't all fit nearby, nothing is dropped.
     pub fn drop_items(&mut self, at: TilePos, item: ItemId, count: u32) -> Result<(), NoRoom> {
@@ -159,6 +184,8 @@ impl MapSim {
         })
     }
 
+    /// Adds a colonist on the passable tile nearest `near`. `None` if the
+    /// map has no passable tile.
     pub fn spawn_colonist(&mut self, name: &str, near: TilePos) -> Option<ColonistId> {
         let pos = self
             .world
@@ -173,7 +200,9 @@ impl MapSim {
             Name(name.to_owned()),
             Position(pos),
             Walker::new(BASE_TICKS_PER_TILE),
+            Worker::default(),
         ));
+        self.world.resource_mut::<WorkState>().version += 1;
         Some(id)
     }
 
@@ -210,6 +239,11 @@ impl MapSim {
         })
     }
 
+    /// Whether work priorities are numbered (or checkboxes).
+    pub fn numbered_priorities(&self) -> bool {
+        self.world.resource::<WorkState>().numbered
+    }
+
     /// All colonists, by id.
     pub fn colonists(&self) -> Vec<ColonistView> {
         let mut views = Vec::new();
@@ -217,11 +251,12 @@ impl MapSim {
         let pathfinder = &world.resource::<MapPathfinder>().0;
         let map = self.map();
         for entity in world.iter_entities() {
-            let (Some(id), Some(name), Some(position), Some(walker)) = (
+            let (Some(id), Some(name), Some(position), Some(walker), Some(worker)) = (
                 entity.get::<ColonistId>(),
                 entity.get::<Name>(),
                 entity.get::<Position>(),
                 entity.get::<Walker>(),
+                entity.get::<Worker>(),
             ) else {
                 continue;
             };
@@ -236,6 +271,8 @@ impl MapSim {
                 searching: walker.searching(),
                 progress: walker.progress,
                 step_need,
+                priorities: worker.priorities,
+                job: worker.job,
             });
         }
         views.sort_by_key(|view| view.id);
@@ -269,7 +306,31 @@ impl MapSim {
                 hash.write(&count.to_le_bytes());
             }
         }
+        for (pos, mark) in map.marks() {
+            hash.write_u64(u64::from(pos.x as u32));
+            hash.write_u64(u64::from(pos.y as u32));
+            hash.write_u64(mark as u64);
+        }
+        let work = self.world.resource::<WorkState>();
+        hash.write_u64(u64::from(work.numbered));
+        hash.write_u64(work.version);
+        for (pos, done) in &work.progress {
+            hash.write_u64(u64::from(pos.x as u32));
+            hash.write_u64(u64::from(pos.y as u32));
+            hash.write_u64(u64::from(*done));
+        }
+        for (pos, until) in &work.blocked {
+            hash.write_u64(u64::from(pos.x as u32));
+            hash.write_u64(u64::from(pos.y as u32));
+            hash.write_u64(*until);
+        }
         for colonist in self.colonists() {
+            hash.write(&colonist.priorities);
+            if let Some(job) = colonist.job {
+                hash.write_u64(job.work as u64);
+                hash.write_u64(u64::from(job.target.x as u32));
+                hash.write_u64(u64::from(job.target.y as u32));
+            }
             hash.write_u64(u64::from(colonist.id.0));
             hash.write(colonist.name.as_bytes());
             hash.write_u64(u64::from(colonist.pos.x as u32));
@@ -288,22 +349,61 @@ impl MapSim {
     }
 }
 
+type Colonists<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static ColonistId,
+        &'static Position,
+        &'static mut Walker,
+        &'static mut Worker,
+    ),
+>;
+
+#[allow(clippy::too_many_arguments)]
 fn apply_commands(
     mut pending: ResMut<PendingCommands>,
     mut map: ResMut<TileMap>,
     pathfinder: Res<MapPathfinder>,
+    defs: Res<MapDefs>,
+    mut work: ResMut<WorkState>,
     mut queue: ResMut<PathQueue>,
-    mut colonists: Query<(&ColonistId, &Position, &mut Walker)>,
+    mut colonists: Colonists,
 ) {
     for command in pending.0.drain(..) {
         match command {
             Command::SetTerrain { pos, terrain } => {
                 map.set_terrain(pos, terrain);
+                work.version += 1;
+            }
+            Command::Mark { from, to, tool } => {
+                if apply_marks(&mut map, &defs.0, from, to, tool) {
+                    work.version += 1;
+                }
+            }
+            Command::SetPriority {
+                colonist,
+                work: kind,
+                priority,
+            } => {
+                if let Some((.., mut worker)) =
+                    colonists.iter_mut().find(|(id, ..)| **id == colonist)
+                {
+                    worker.priorities[kind.index()] = priority.min(MAX_PRIORITY);
+                    worker.searched = None;
+                }
+            }
+            Command::SetNumberedPriorities(numbered) => {
+                if work.numbered != numbered {
+                    work.numbered = numbered;
+                    work.version += 1;
+                }
             }
             Command::MoveTo { colonist, target } => {
                 send(
                     &map,
                     &pathfinder.0,
+                    &mut work,
                     &mut queue,
                     &mut colonists,
                     colonist,
@@ -321,13 +421,21 @@ fn apply_commands(
                     .filter_map(|id| {
                         colonists
                             .iter()
-                            .find(|(c, _, _)| *c == id)
-                            .map(|(&c, position, _)| (c, position.0))
+                            .find(|(c, ..)| *c == id)
+                            .map(|(&c, position, ..)| (c, position.0))
                     })
                     .collect();
                 let slots = line_slots(from, to, known.len());
                 for (id, slot) in match_to_slots(&known, from, to, &slots) {
-                    send(&map, &pathfinder.0, &mut queue, &mut colonists, id, slot);
+                    send(
+                        &map,
+                        &pathfinder.0,
+                        &mut work,
+                        &mut queue,
+                        &mut colonists,
+                        id,
+                        slot,
+                    );
                 }
             }
         }
@@ -335,29 +443,34 @@ fn apply_commands(
 }
 
 /// Sends a colonist to `target`, or to the nearest passable tile that no
-/// other colonist stands on or is headed to.
+/// other colonist stands on or is headed to. Drops its job, if it had one.
 fn send(
     map: &TileMap,
     pathfinder: &Pathfinder,
+    work: &mut WorkState,
     queue: &mut PathQueue,
-    colonists: &mut Query<(&ColonistId, &Position, &mut Walker)>,
+    colonists: &mut Colonists,
     colonist: ColonistId,
     target: TilePos,
 ) {
     let taken: Vec<TilePos> = colonists
         .iter()
-        .filter(|(id, _, _)| **id != colonist)
-        .map(|(_, position, walker)| walker.target.unwrap_or(position.0))
+        .filter(|(id, ..)| **id != colonist)
+        .map(|(_, position, walker, _)| walker.target.unwrap_or(position.0))
         .collect();
     let target = nearest_tile(map, target, |tile| {
         pathfinder.passable(map, tile) && !taken.contains(&tile)
     })
     .unwrap_or(target);
-    let Some((&id, position, mut walker)) =
-        colonists.iter_mut().find(|(id, _, _)| **id == colonist)
+    let Some((&id, position, mut walker, mut worker)) =
+        colonists.iter_mut().find(|(id, ..)| **id == colonist)
     else {
         return;
     };
+    if worker.job.take().is_some() {
+        work.version += 1;
+    }
+    worker.searched = None;
     order_walk(pathfinder, map, queue, id, position.0, &mut walker, target);
 }
 
