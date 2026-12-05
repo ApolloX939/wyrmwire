@@ -45,7 +45,7 @@ command = "cargo"
 args = ["deny", "check"]
 
 [tasks.run-world]
-description = "Run the world server with dev/world-server.local.toml (trusts the dev account service's tickets)."
+description = "Run the world server with dev/world-server.local.toml (trusts the dev account service's tickets; saves to the dev stack's PostgreSQL: docker compose up -d postgres)."
 command = "cargo"
 args = ["run", "-p", "wyrmwire-world-server", "--", "--config", "dev/world-server.local.toml"]
 

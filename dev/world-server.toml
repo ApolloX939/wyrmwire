@@ -11,3 +11,8 @@ seed = 12345
 map_width = 250
 map_height = 250
 speed = 1
+
+[database]
+url = "postgres://wyrmwire:wyrmwire-dev@postgres:5432/wyrmwire_world"
+connect_timeout_secs = 30
+max_connections = 4

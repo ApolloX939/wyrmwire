@@ -46,8 +46,6 @@ services:
     volumes:
       - ./dev/world-server.toml:/config/world-server.toml:ro
       - ./dev/keys:/keys:ro
-    environment:
-      DATABASE_URL: postgres://wyrmwire:wyrmwire-dev@postgres:5432/wyrmwire_world
     depends_on:
       postgres:
         condition: service_healthy

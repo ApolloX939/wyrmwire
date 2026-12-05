@@ -6,6 +6,7 @@ pub mod players;
 pub mod saver;
 pub mod server;
 pub mod sim_thread;
+pub mod startup;
 pub mod store;
 
 /// The line printed when the server starts.

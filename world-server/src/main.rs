@@ -4,7 +4,8 @@ use std::process::ExitCode;
 use wyrmwire_transport::Keypair;
 use wyrmwire_transport::key_file::load_or_create;
 use wyrmwire_world_server::config::{Config, config_path};
-use wyrmwire_world_server::server::WorldServer;
+use wyrmwire_world_server::server::{WorldOrigin, WorldServer};
+use wyrmwire_world_server::startup::open_store;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -37,14 +38,46 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let world = &config.world;
-    let server = WorldServer::start(&config, keys).await?;
-    println!(
-        "Map: {}x{}, seed {}, {} simulation threads",
-        world.map_width,
-        world.map_height,
-        world.seed,
-        config.sim_threads()
-    );
+    let server = match &config.database {
+        Some(database) => {
+            let store = open_store(database).await?;
+            println!("Database connected; schema up to date.");
+            let (server, origin) = WorldServer::start_saved(&config, keys, store).await?;
+            match origin {
+                WorldOrigin::Made => println!(
+                    "Made a new world: seed {}, {}x{}.",
+                    world.seed, world.map_width, world.map_height
+                ),
+                WorldOrigin::Loaded {
+                    seed,
+                    width,
+                    height,
+                    tick,
+                } => {
+                    println!("Loaded the saved world: seed {seed}, {width}x{height}, tick {tick}.");
+                    if (seed, width, height) != (world.seed, world.map_width, world.map_height) {
+                        println!(
+                            "The config's [world] settings differ from the saved world's; they're only used to make a new world."
+                        );
+                    }
+                }
+            }
+            println!("Saving every {} s.", config.save_interval_secs);
+            server
+        }
+        None => {
+            println!(
+                "WARNING: no [database] in the config: the world is kept in memory only, and lost when the server stops."
+            );
+            let server = WorldServer::start(&config, keys).await?;
+            println!(
+                "Made a new world: seed {}, {}x{}.",
+                world.seed, world.map_width, world.map_height
+            );
+            server
+        }
+    };
+    println!("{} simulation threads", config.sim_threads());
     println!("Listening on {}", server.local_addr()?);
     let stop = ctrl_c()?;
     println!("Press Ctrl+C to stop.");

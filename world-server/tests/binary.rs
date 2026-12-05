@@ -6,11 +6,13 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use sqlx::AssertSqlSafe;
 use wyrmwire_protocol::{ClientMessage, Hello, PROTOCOL_VERSION, ServerMessage, decode, encode};
 use wyrmwire_transport::{Config as TransportConfig, Keypair, PublicKey, UdpClient};
 
-fn temp_dir() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("wyrmwire-binary-{}", std::process::id()));
+/// A fresh folder for one test (tests run in parallel).
+fn temp_dir(test: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("wyrmwire-binary-{}-{test}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -101,7 +103,7 @@ impl Drop for Running {
 
 #[tokio::test]
 async fn the_binary_serves_a_world_and_keeps_its_key() {
-    let dir = temp_dir();
+    let dir = temp_dir("key");
     let config = write_config(&dir);
 
     let mut server = Running::start(&config);
@@ -172,4 +174,122 @@ fn a_missing_config_shows_an_example_and_fails() {
     let mut errors = String::new();
     std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut errors).unwrap();
     assert!(errors.contains("[world]"), "{errors}");
+}
+
+/// A fresh database for one test, dropped afterwards. Made on the server
+/// `DATABASE_URL` names.
+struct TestDatabase {
+    admin: String,
+    name: String,
+    url: String,
+}
+
+impl TestDatabase {
+    async fn new() -> Self {
+        use sqlx::{Connection, PgConnection};
+        let admin = std::env::var("DATABASE_URL").expect("DATABASE_URL for the dev database");
+        let name = format!("wyrmwire_world_binary_{}", std::process::id());
+        let mut connection = PgConnection::connect(&admin).await.unwrap();
+        // The name is made from the process id only, so it's safe to
+        // put in the SQL.
+        let drop = format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+        sqlx::raw_sql(AssertSqlSafe(drop))
+            .execute(&mut connection)
+            .await
+            .unwrap();
+        let create = format!("CREATE DATABASE {name}");
+        sqlx::raw_sql(AssertSqlSafe(create))
+            .execute(&mut connection)
+            .await
+            .unwrap();
+        let (base, _) = admin.rsplit_once('/').unwrap();
+        let url = format!("{base}/{name}");
+        Self { admin, name, url }
+    }
+
+    /// The saved world's tick, if a world is saved.
+    async fn saved_tick(&self) -> Option<i64> {
+        use sqlx::{Connection, PgConnection};
+        let mut connection = PgConnection::connect(&self.url).await.unwrap();
+        sqlx::query_scalar("SELECT tick FROM world")
+            .fetch_optional(&mut connection)
+            .await
+            .unwrap()
+    }
+
+    async fn drop_it(self) {
+        use sqlx::{Connection, PgConnection};
+        let mut connection = PgConnection::connect(&self.admin).await.unwrap();
+        let drop = format!("DROP DATABASE {} WITH (FORCE)", self.name);
+        sqlx::raw_sql(AssertSqlSafe(drop))
+            .execute(&mut connection)
+            .await
+            .unwrap();
+    }
+}
+
+fn write_saving_config(dir: &Path, url: &str, seed: u64) -> PathBuf {
+    let config = dir.join("world-server.toml");
+    let text = format!(
+        "bind = \"127.0.0.1:0\"\nkey_file = {:?}\nsim_threads = 1\ndev_accept_any_ticket = true\nsave_interval_secs = 1\n[world]\nseed = {seed}\nmap_width = 64\nmap_height = 64\n[database]\nurl = {url:?}\nconnect_timeout_secs = 5\n",
+        dir.join("world.key").to_str().unwrap()
+    );
+    std::fs::write(&config, text).unwrap();
+    config
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn the_binary_saves_its_world_and_loads_it_again() {
+    let dir = temp_dir("saving");
+    let database = TestDatabase::new().await;
+    let config = write_saving_config(&dir, &database.url, 3);
+
+    let mut server = Running::start(&config);
+    server.wait_for("Database connected");
+    assert_eq!(server.wait_for("Made a new world:"), "seed 3, 64x64.");
+    server.wait_for("Saving every 1 s.");
+    server.wait_for("Press Ctrl+C to stop.");
+    assert_eq!(database.saved_tick().await, Some(0));
+    // The periodic save, while running.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while database.saved_tick().await == Some(0) {
+        assert!(std::time::Instant::now() < deadline, "no periodic save");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    #[cfg(unix)]
+    {
+        let pid = server.child.id().to_string();
+        Command::new("kill").args(["-INT", &pid]).status().unwrap();
+        let tick: i64 = server
+            .wait_for("Saved the world at tick")
+            .trim_end_matches('.')
+            .parse()
+            .unwrap();
+        assert_eq!(database.saved_tick().await, Some(tick));
+    }
+    server.stop();
+    let saved = database.saved_tick().await.unwrap();
+
+    // Started again with another seed: the saved world is used.
+    let config = write_saving_config(&dir, &database.url, 4);
+    let mut again = Running::start(&config);
+    let loaded = again.wait_for("Loaded the saved world:");
+    assert_eq!(loaded, format!("seed 3, 64x64, tick {saved}."));
+    again.wait_for("The config's [world] settings differ from the saved world's");
+    again.wait_for("Press Ctrl+C to stop.");
+    again.stop();
+    database.drop_it().await;
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
+async fn without_a_database_the_binary_warns_that_nothing_is_saved() {
+    let dir = temp_dir("memory");
+    let config = write_config(&dir);
+    let mut server = Running::start(&config);
+    server.wait_for("WARNING: no [database] in the config");
+    server.wait_for("Press Ctrl+C to stop.");
+    server.stop();
+    std::fs::remove_dir_all(&dir).unwrap();
 }
