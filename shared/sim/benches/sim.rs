@@ -3,13 +3,14 @@
 
 use std::hint::black_box;
 
-use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use criterion::{BatchSize, BenchmarkId, Criterion, criterion_group, criterion_main};
 use wyrmwire_protocol::{MapSnapshot, TickUpdate, decode, encode};
 use wyrmwire_sim::map::{TileMap, TilePos};
 use wyrmwire_sim::map_sim::{ColonistId, Command, MapSim};
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
 use wyrmwire_sim::path::Pathfinder;
 use wyrmwire_sim::rng::SimRng;
+use wyrmwire_sim::save::MapSave;
 use wyrmwire_sim::terrain::{TerrainDefs, TerrainId};
 
 /// Map sizes: RimWorld's medium map, and a large one.
@@ -261,6 +262,60 @@ fn rng(c: &mut Criterion) {
     c.bench_function("rng/below_6", |b| b.iter(|| black_box(rng.below(6))));
 }
 
+/// A generated 250x250 map with 50 colonists, half of them partway
+/// through long path searches, as a world server would save it.
+fn busy_world() -> MapSim {
+    let defs = TerrainDefs::builtin();
+    let map = MapGenerator::new(&MapGenSettings::builtin(), &defs)
+        .unwrap()
+        .generate(250, 250, 5)
+        .unwrap();
+    let mut sim = MapSim::new(map, defs, 5, 0);
+    sim.set_path_budget(500);
+    sim.spawn_starting_colonists(50);
+    for (i, colonist) in sim
+        .colonists()
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| i % 2 == 0)
+    {
+        let corner = if i % 4 == 0 { 3 } else { 246 };
+        sim.submit(Command::MoveTo {
+            colonist: colonist.id,
+            target: TilePos::new(corner, corner),
+        });
+    }
+    sim.run(3);
+    sim
+}
+
+fn saving(c: &mut Criterion) {
+    c.bench_function("save/first_250x250_50_colonists", |b| {
+        b.iter_batched(busy_world, |mut sim| sim.take_save(), BatchSize::LargeInput)
+    });
+
+    let mut sim = busy_world();
+    sim.take_save();
+    let mut tile = 0;
+    c.bench_function("save/periodic_250x250_50_colonists", |b| {
+        b.iter(|| {
+            // One changed chunk, as building would change.
+            tile = (tile + 1) % 250;
+            sim.submit(Command::SetTerrain {
+                pos: TilePos::new(tile, 10),
+                terrain: if tile % 2 == 0 { GRASS } else { ROCK },
+            });
+            sim.step();
+            sim.take_save()
+        })
+    });
+
+    let full: MapSave = busy_world().take_save();
+    c.bench_function("save/load_250x250_50_colonists", |b| {
+        b.iter(|| MapSim::load(black_box(&full), TerrainDefs::builtin()).unwrap())
+    });
+}
+
 criterion_group!(
     benches,
     tick,
@@ -270,6 +325,7 @@ criterion_group!(
     pathfinding,
     walking,
     net,
-    rng
+    rng,
+    saving
 );
 criterion_main!(benches);
