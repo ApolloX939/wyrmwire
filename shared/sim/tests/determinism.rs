@@ -21,17 +21,17 @@ fn scripted(seed: u64) -> (MapSim, Vec<(u64, Command)>) {
         let pos = TilePos::new(script_rng.below(100) as i32, script_rng.below(70) as i32);
         map.set_plant(pos, tree);
     }
-    let script = (0..300)
+    let mut script: Vec<(u64, Command)> = (0..300)
         .map(|_| {
-            let kind = script_rng.below(10);
+            let kind = script_rng.below(12);
             // Move orders come early, leaving time for work.
             let tick = script_rng.below(if kind == 3 { TICKS / 3 } else { TICKS });
             let pos = TilePos::new(
                 script_rng.range(-2, 101) as i32,
                 script_rng.range(-2, 71) as i32,
             );
-            // Terrain changes, move orders for the 3 colonists, mine and
-            // chop marks (and cancels), and priorities.
+            // Terrain changes, move orders for the 3 colonists, mine, chop,
+            // and haul marks (and cancels), priorities, and stockpiles.
             let colonist = ColonistId(script_rng.below(3) as u32);
             let command = match kind {
                 0..3 => {
@@ -47,12 +47,27 @@ fn scripted(seed: u64) -> (MapSim, Vec<(u64, Command)>) {
                         pos.x + script_rng.range(-15, 16) as i32,
                         pos.y + script_rng.range(-15, 16) as i32,
                     );
-                    let tool = [MarkTool::Mine, MarkTool::Chop, MarkTool::Cancel]
-                        [script_rng.below(3) as usize];
+                    let tool = [
+                        MarkTool::Mine,
+                        MarkTool::Chop,
+                        MarkTool::Cancel,
+                        MarkTool::Haul,
+                    ][script_rng.below(4) as usize];
                     Command::Mark {
                         from: pos,
                         to,
                         tool,
+                    }
+                }
+                9 => {
+                    let to = TilePos::new(
+                        pos.x + script_rng.range(-4, 5) as i32,
+                        pos.y + script_rng.range(-4, 5) as i32,
+                    );
+                    Command::Zone {
+                        from: pos,
+                        to,
+                        add: script_rng.chance_percent(80),
                     }
                 }
                 _ => {
@@ -70,8 +85,27 @@ fn scripted(seed: u64) -> (MapSim, Vec<(u64, Command)>) {
             (tick, command)
         })
         .collect();
+    let items = [
+        defs.items.id_of("stone").unwrap(),
+        defs.items.id_of("wood").unwrap(),
+    ];
     let mut sim = MapSim::new(map, defs, seed, 7);
     sim.spawn_starting_colonists(3);
+    // Stacks lying about from the start, all marked for hauling.
+    for _ in 0..30 {
+        let pos = TilePos::new(script_rng.below(100) as i32, script_rng.below(70) as i32);
+        let item = items[script_rng.below(2) as usize];
+        sim.drop_items(pos, item, 1 + script_rng.below(75) as u32)
+            .unwrap();
+    }
+    script.push((
+        0,
+        Command::Mark {
+            from: TilePos::new(0, 0),
+            to: TilePos::new(99, 69),
+            tool: MarkTool::Haul,
+        },
+    ));
     (sim, script)
 }
 
@@ -133,7 +167,7 @@ fn maps_running_side_by_side_match_maps_run_alone() {
 fn final_state_never_changes() {
     assert_eq!(*run(42).last().unwrap(), RECORDED);
 }
-const RECORDED: u64 = 12175288042012251073;
+const RECORDED: u64 = 2639142531494156358;
 
 #[test]
 fn the_script_moves_the_colonists() {
@@ -143,6 +177,8 @@ fn the_script_moves_the_colonists() {
     let mut script = script.into_iter().peekable();
     let mut walked = 0;
     let mut working = 0;
+    let mut carrying = 0;
+    let mut worked = 0;
     for tick in 0..TICKS {
         while let Some((_, command)) = script.next_if(|(at, _)| *at == tick) {
             sim.submit(command);
@@ -154,15 +190,27 @@ fn the_script_moves_the_colonists() {
             .filter(|c| !c.path.is_empty())
             .count();
         working += sim.colonists().iter().filter(|c| c.job.is_some()).count();
+        worked += sim.work_progress().len();
+        carrying += sim
+            .colonists()
+            .iter()
+            .filter(|c| c.carrying.is_some())
+            .count();
     }
     let end: Vec<_> = sim.colonists().iter().map(|c| c.pos).collect();
     assert_ne!(start, end);
     // Some marked work got done: its items lie on the map.
-    let stacks = (0..70)
+    // Some marked work got done, and loads went to stockpiles.
+    assert!(worked > 0, "no marked work was done");
+    let stored = (0..70)
         .flat_map(|y| (0..100).map(move |x| TilePos::new(x, y)))
-        .filter(|&pos| sim.map().stack(pos).is_some())
+        .filter(|&pos| sim.map().zoned(pos) && sim.map().stack(pos).is_some())
         .count();
-    assert!(stacks > 0, "no work was finished");
+    assert!(stored > 0, "nothing was hauled to a stockpile");
+    assert!(
+        carrying > 50,
+        "colonists carried a load for only {carrying} colonist-ticks"
+    );
     assert!(
         working > 500,
         "colonists had a job for only {working} colonist-ticks"

@@ -828,6 +828,7 @@ mod tests {
             step_need: 100,
             priorities: [3; wyrmwire_sim::work::WORK_TYPES],
             job: None,
+            carrying: None,
         };
         assert_eq!(draw_position(&view), (2.25, 3.25));
         view.path.clear();

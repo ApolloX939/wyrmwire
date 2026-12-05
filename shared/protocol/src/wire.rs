@@ -132,6 +132,16 @@ mod tests {
                 priority: 4,
             }),
             ClientMessage::Command(WireCommand::SetNumberedPriorities { numbered: true }),
+            ClientMessage::Command(WireCommand::Mark {
+                from: Tile { x: 1, y: 2 },
+                to: Tile { x: 1, y: 2 },
+                tool: WireTool::Haul,
+            }),
+            ClientMessage::Command(WireCommand::Zone {
+                from: Tile { x: 1, y: 2 },
+                to: Tile { x: -3, y: 4 },
+                add: false,
+            }),
         ]
     }
 
@@ -149,6 +159,7 @@ mod tests {
                 work: 1,
                 target: Tile { x: 12, y: 13 },
             }),
+            carrying: Some(WireCarry { item: 2, count: 75 }),
         }
     }
 
@@ -181,7 +192,17 @@ mod tests {
                 item: 1,
                 count: 75,
             }],
-            marks: vec![WireMark { index: 41, mark: 1 }],
+            marks: vec![WireMark { index: 41, mark: 2 }],
+            zones: vec![
+                Run {
+                    value: 0,
+                    length: 1000,
+                },
+                Run {
+                    value: 1,
+                    length: 24,
+                },
+            ],
         };
         vec![
             ServerMessage::Welcome(Welcome { tick: 99 }),

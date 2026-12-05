@@ -42,6 +42,22 @@ fn set_priority() -> ClientMessage {
     })
 }
 
+fn zone() -> ClientMessage {
+    ClientMessage::Command(WireCommand::Zone {
+        from: Tile { x: 1, y: 2 },
+        to: Tile { x: 3, y: 4 },
+        add: true,
+    })
+}
+
+fn haul() -> ClientMessage {
+    ClientMessage::Command(WireCommand::Mark {
+        from: Tile { x: 1, y: 2 },
+        to: Tile { x: 3, y: 4 },
+        tool: WireTool::Haul,
+    })
+}
+
 fn rejected() -> ServerMessage {
     ServerMessage::Rejected(RejectReason::VersionMismatch { server: 2 })
 }
@@ -72,6 +88,10 @@ fn tick_update() -> ServerMessage {
                 count: 75,
             }],
             marks: vec![WireMark { index: 34, mark: 1 }],
+            zones: vec![Run {
+                value: 1,
+                length: 1024,
+            }],
         }],
         colonists: vec![WireColonist {
             id: 0,
@@ -86,6 +106,7 @@ fn tick_update() -> ServerMessage {
                 work: 1,
                 target: Tile { x: 5, y: 4 },
             }),
+            carrying: Some(WireCarry { item: 1, count: 30 }),
         }],
         motion: vec![WireMotion {
             id: 1,
@@ -137,6 +158,8 @@ fn move_line_never_changes() {
 fn work_commands_never_change() {
     check(mark(), &[0, 1, 3, 2, 4, 6, 8, 1]);
     check(set_priority(), &[0, 1, 4, 2, 1, 4]);
+    check(zone(), &[0, 1, 6, 2, 4, 6, 8, 1]);
+    check(haul(), &[0, 1, 3, 2, 4, 6, 8, 3]);
 }
 
 #[test]
@@ -149,9 +172,9 @@ fn tick_update_never_changes() {
     check(
         tick_update(),
         &[
-            0, 3, 232, 7, 1, 1, 0, 2, 2, 232, 7, 0, 24, 1, 0, 128, 8, 1, 33, 1, 75, 1, 34, 1, 1, 0,
-            3, 65, 115, 104, 6, 8, 1, 8, 8, 0, 232, 7, 0, 3, 3, 3, 0, 1, 1, 10, 8, 1, 1, 20, 20, 5,
-            160, 156, 1, 200, 205, 8, 1, 1, 7, 1, 1, 10, 8, 200, 1,
+            0, 3, 232, 7, 1, 1, 0, 2, 2, 232, 7, 0, 24, 1, 0, 128, 8, 1, 33, 1, 75, 1, 34, 1, 1, 1,
+            128, 8, 1, 0, 3, 65, 115, 104, 6, 8, 1, 8, 8, 0, 232, 7, 0, 3, 3, 3, 0, 1, 1, 10, 8, 1,
+            1, 30, 1, 1, 20, 20, 5, 160, 156, 1, 200, 205, 8, 1, 1, 7, 1, 1, 10, 8, 200, 1,
         ],
     );
 }

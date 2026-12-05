@@ -24,8 +24,8 @@ pub const DROP_RADIUS: u32 = 10;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ItemId(pub u16);
 
-/// Items lying on one tile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Items lying on one tile, or carried.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stack {
     pub item: ItemId,
     /// 1 to the item's stack limit.
@@ -96,7 +96,8 @@ pub struct NoRoom;
 /// Drops `count` of `item` at `at`: onto that tile and then the nearest
 /// ones with room (empty, or a stack of the same item below its limit),
 /// within [`DROP_RADIUS`]. Items land only on tiles colonists can walk on.
-/// If they don't all fit, nothing is dropped.
+/// If they don't all fit, nothing is dropped. Returns the tiles they
+/// landed on.
 pub fn drop_items(
     map: &mut TileMap,
     pathfinder: &Pathfinder,
@@ -104,7 +105,7 @@ pub fn drop_items(
     at: TilePos,
     item: ItemId,
     count: u32,
-) -> Result<(), NoRoom> {
+) -> Result<Vec<TilePos>, NoRoom> {
     let limit = items.get(item).stack_limit;
     let mut left = count;
     let mut plan: Vec<(TilePos, u16)> = Vec::new();
@@ -130,10 +131,10 @@ pub fn drop_items(
     if left > 0 {
         return Err(NoRoom);
     }
-    for (pos, count) in plan {
+    for &(pos, count) in &plan {
         map.set_stack(pos, Some(Stack { item, count }));
     }
-    Ok(())
+    Ok(plan.into_iter().map(|(pos, _)| pos).collect())
 }
 
 /// The tiles on the map within [`DROP_RADIUS`] of `at`, nearest first (in
@@ -190,7 +191,12 @@ mod tests {
         TileMap::new(30, 30, defs().terrain.id_of("soil").unwrap()).unwrap()
     }
 
-    fn drop(map: &mut TileMap, at: (i32, i32), item: ItemId, count: u32) -> Result<(), NoRoom> {
+    fn drop(
+        map: &mut TileMap,
+        at: (i32, i32),
+        item: ItemId,
+        count: u32,
+    ) -> Result<Vec<TilePos>, NoRoom> {
         let defs = defs();
         drop_items(
             map,

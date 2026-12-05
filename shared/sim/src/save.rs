@@ -14,6 +14,7 @@ use wyrmwire_protocol::{Run, WireChunk, WireMark, WireStack, decode, encode};
 
 use crate::colonist::{Name, PathQueue, Position, Walker};
 use crate::data::Defs;
+use crate::item::Stack;
 use crate::map::{ChunkPos, TileMap, TilePos};
 use crate::map_sim::{ColonistId, Command, MapRng, MapSim, NextColonistId, PendingCommands, Tick};
 use crate::net::{decode_chunk, wire_chunk};
@@ -23,7 +24,7 @@ use crate::terrain::TerrainId;
 use crate::work::{Job, WORK_TYPES, WorkState, Worker};
 
 /// The record format this build writes and reads.
-pub const SAVE_VERSION: u8 = 4;
+pub const SAVE_VERSION: u8 = 5;
 
 /// A map's saved state, or the part of it that changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +81,7 @@ struct ChunkRecord {
     plants: Vec<Run>,
     items: Vec<WireStack>,
     marks: Vec<WireMark>,
+    zones: Vec<Run>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -95,6 +97,8 @@ struct ColonistRecord {
     priorities: [u8; WORK_TYPES],
     job: Option<Job>,
     searched: Option<u64>,
+    carrying: Option<Stack>,
+    haul_from: Option<TilePos>,
 }
 
 impl MapSim {
@@ -113,6 +117,7 @@ impl MapSim {
                     plants: chunk.plants,
                     items: chunk.items,
                     marks: chunk.marks,
+                    zones: chunk.zones,
                 };
                 (pos, record(&saved))
             })
@@ -159,6 +164,8 @@ impl MapSim {
                     priorities: worker.priorities,
                     job: worker.job,
                     searched: worker.searched,
+                    carrying: worker.carrying,
+                    haul_from: worker.haul_from,
                 };
                 (id.0, record(&colonist))
             })
@@ -225,6 +232,8 @@ impl MapSim {
                     priorities: colonist.priorities,
                     job: colonist.job,
                     searched: colonist.searched,
+                    carrying: colonist.carrying,
+                    haul_from: colonist.haul_from,
                 },
             ));
         }
@@ -248,6 +257,7 @@ fn load_map(save: &MapSave, defs: &Defs) -> Result<TileMap, SaveError> {
             plants: saved.plants,
             items: saved.items,
             marks: saved.marks,
+            zones: saved.zones,
         };
         let (pos, tiles) = decode_chunk(wide, high, &chunk, defs).map_err(|err| damaged(&err))?;
         let index = (pos.y * wide + pos.x) as usize;
@@ -386,6 +396,52 @@ mod tests {
     }
 
     #[test]
+    fn hauling_is_saved_exactly() {
+        let defs = Defs::builtin();
+        let wood = defs.items.id_of("wood").unwrap();
+        let map = MapGenerator::new(&MapGenSettings::builtin(), &defs)
+            .unwrap()
+            .generate(SIDE, SIDE, 11)
+            .unwrap();
+        let mut original = MapSim::new(map, defs, 11, 0);
+        original.spawn_starting_colonists(3);
+        let home = original.colonists()[0].pos;
+        let at = |dx: i32, dy: i32| TilePos::new(home.x + dx, home.y + dy);
+        original.submit(Command::Zone {
+            from: at(-2, -2),
+            to: at(2, 2),
+            add: true,
+        });
+        for dx in [-12, 12] {
+            for dy in [-3, 0, 3] {
+                let _ = original.drop_items(at(dx, dy), wood, 40);
+            }
+        }
+        original.submit(Command::Mark {
+            from: at(-15, -15),
+            to: at(15, 15),
+            tool: MarkTool::Haul,
+        });
+        let mut ticks = 0;
+        while !original.colonists().iter().any(|c| c.carrying.is_some()) {
+            original.step();
+            ticks += 1;
+            assert!(ticks < 500, "nobody picked anything up");
+        }
+        original.run(3);
+        let mut copy = MapSim::load(&original.take_save(), Defs::builtin()).unwrap();
+        assert_eq!(copy.state_hash(), original.state_hash());
+        assert_eq!(copy.colonists(), original.colonists());
+        for _ in 0..400 {
+            original.step();
+            copy.step();
+            assert_eq!(copy.colonists(), original.colonists());
+            assert_eq!(copy.state_hash(), original.state_hash());
+        }
+        assert!(copy.map().zoned(home));
+    }
+
+    #[test]
     fn stacks_of_items_are_saved() {
         let defs = Defs::builtin();
         let stack = crate::item::Stack {
@@ -471,20 +527,23 @@ mod tests {
         assert_eq!(
             save.state,
             [
-                4, 0, 147, 196, 232, 240, 151, 231, 146, 207, 218, 171, 186, 219, 254, 197, 137,
+                5, 0, 147, 196, 232, 240, 151, 231, 146, 207, 218, 171, 186, 219, 254, 197, 137,
                 153, 215, 251, 2, 1, 1, 0, 2, 2, 3, 0, 1, 0, 0, 2
             ]
         );
         assert_eq!(
             save.colonists[0].1,
             [
-                4, 0, 3, 65, 115, 104, 4, 6, 10, 1, 10, 6, 3, 6, 6, 8, 6, 10, 6, 144, 78, 0, 0, 3,
-                3, 2, 0, 0
+                5, 0, 3, 65, 115, 104, 4, 6, 10, 1, 10, 6, 3, 6, 6, 8, 6, 10, 6, 144, 78, 0, 0, 3,
+                3, 2, 0, 0, 0, 0
             ]
         );
         // A chunk of soil without plants or items: one run of 1,024 tiles
-        // for each layer, no stacks, and no marks.
-        assert_eq!(save.chunks[1].1, [4, 0, 1, 0, 128, 8, 1, 0, 128, 8, 0, 0]);
+        // for each layer, no stacks, no marks, and no zone (one run).
+        assert_eq!(
+            save.chunks[1].1,
+            [5, 0, 1, 0, 128, 8, 1, 0, 128, 8, 0, 0, 1, 0, 128, 8]
+        );
     }
 
     #[test]

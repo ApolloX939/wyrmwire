@@ -12,15 +12,15 @@ use crate::colonist::{
     run_searches, walk,
 };
 use crate::data::Defs;
-use crate::item::{ItemId, NoRoom, drop_items};
+use crate::item::{ItemId, NoRoom, Stack, drop_items};
 use crate::map::{TileMap, TilePos};
 use crate::orders::{line_slots, match_to_slots};
 use crate::path::{Pathfinder, nearest_tile};
 use crate::rng::SimRng;
 use crate::terrain::{TerrainDefs, TerrainId};
 use crate::work::{
-    Job, MAX_PRIORITY, MarkTool, WORK_TYPES, WorkState, WorkType, Worker, apply_marks, do_work,
-    find_work,
+    Job, MAX_PRIORITY, MarkTool, WORK_TYPES, WorkState, WorkType, Worker, apply_marks, apply_zones,
+    do_work, find_work, put_down,
 };
 
 /// Placeholder colonist names, embedded in every binary.
@@ -67,6 +67,14 @@ pub enum Command {
     /// Switches between checkboxes (checked work in the fixed order) and
     /// numbered priorities. The numbers are kept either way.
     SetNumberedPriorities(bool),
+    /// Adds the tiles from `from` to `to` (both included) to the stockpile
+    /// zones (only dry tiles colonists can walk on), or with `add` false,
+    /// takes them out.
+    Zone {
+        from: TilePos,
+        to: TilePos,
+        add: bool,
+    },
 }
 
 /// A colonist as seen from outside the sim.
@@ -86,6 +94,8 @@ pub struct ColonistView {
     /// Work priorities, by work type (see [`Worker`]).
     pub priorities: [u8; WORK_TYPES],
     pub job: Option<Job>,
+    /// Items the colonist is carrying.
+    pub carrying: Option<Stack>,
 }
 
 /// The map's definitions: terrain and plants.
@@ -182,7 +192,7 @@ impl MapSim {
         self.world.resource_scope(|world, mut map: Mut<TileMap>| {
             let pathfinder = &world.resource::<MapPathfinder>().0;
             let items = &world.resource::<MapDefs>().0.items;
-            drop_items(&mut map, pathfinder, items, at, item, count)
+            drop_items(&mut map, pathfinder, items, at, item, count).map(|_| ())
         })
     }
 
@@ -280,6 +290,7 @@ impl MapSim {
                 step_need,
                 priorities: worker.priorities,
                 job: worker.job,
+                carrying: worker.carrying,
             });
         }
         views.sort_by_key(|view| view.id);
@@ -312,6 +323,9 @@ impl MapSim {
                 hash.write(&item.to_le_bytes());
                 hash.write(&count.to_le_bytes());
             }
+            for &zoned in chunk.zones() {
+                hash.write(&[u8::from(zoned)]);
+            }
         }
         for (pos, mark) in map.marks() {
             hash.write_u64(u64::from(pos.x as u32));
@@ -331,8 +345,25 @@ impl MapSim {
             hash.write_u64(u64::from(pos.y as u32));
             hash.write_u64(*until);
         }
+        let mut haul_from: Vec<(ColonistId, Option<TilePos>)> = self
+            .world
+            .iter_entities()
+            .filter_map(|entity| Some((*entity.get::<ColonistId>()?, entity.get::<Worker>()?)))
+            .map(|(id, worker)| (id, worker.haul_from))
+            .collect();
+        haul_from.sort();
+        for (_, from) in haul_from {
+            if let Some(from) = from {
+                hash.write_u64(u64::from(from.x as u32));
+                hash.write_u64(u64::from(from.y as u32));
+            }
+        }
         for colonist in self.colonists() {
             hash.write(&colonist.priorities);
+            if let Some(stack) = colonist.carrying {
+                hash.write_u64(u64::from(stack.item.0) + 1);
+                hash.write_u64(u64::from(stack.count));
+            }
             if let Some(job) = colonist.job {
                 hash.write_u64(job.work as u64);
                 hash.write_u64(u64::from(job.target.x as u32));
@@ -406,10 +437,16 @@ fn apply_commands(
                     work.version += 1;
                 }
             }
+            Command::Zone { from, to, add } => {
+                if apply_zones(&mut map, &pathfinder.0, &defs.0, from, to, add) {
+                    work.version += 1;
+                }
+            }
             Command::MoveTo { colonist, target } => {
                 send(
-                    &map,
+                    &mut map,
                     &pathfinder.0,
+                    &defs.0,
                     &mut work,
                     &mut queue,
                     &mut colonists,
@@ -435,8 +472,9 @@ fn apply_commands(
                 let slots = line_slots(from, to, known.len());
                 for (id, slot) in match_to_slots(&known, from, to, &slots) {
                     send(
-                        &map,
+                        &mut map,
                         &pathfinder.0,
+                        &defs.0,
                         &mut work,
                         &mut queue,
                         &mut colonists,
@@ -450,10 +488,13 @@ fn apply_commands(
 }
 
 /// Sends a colonist to `target`, or to the nearest passable tile that no
-/// other colonist stands on or is headed to. Drops its job, if it had one.
+/// other colonist stands on or is headed to. Drops its job, if it had one,
+/// and puts down what it carries where it stands.
+#[allow(clippy::too_many_arguments)]
 fn send(
-    map: &TileMap,
+    map: &mut TileMap,
     pathfinder: &Pathfinder,
+    defs: &Defs,
     work: &mut WorkState,
     queue: &mut PathQueue,
     colonists: &mut Colonists,
@@ -478,6 +519,7 @@ fn send(
         work.version += 1;
     }
     worker.searched = None;
+    put_down(map, pathfinder, &defs.items, position.0, &mut worker);
     order_walk(pathfinder, map, queue, id, position.0, &mut walker, target);
 }
 

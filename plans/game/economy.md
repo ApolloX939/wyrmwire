@@ -21,6 +21,7 @@ Design: [docs/game/economy.md](../../docs/game/economy.md)
 - Rewrote the Design summary.
 - Decided items lie in one stack per tile (75 for now), and stockpiles accept any item for now.
 - Decided where dropped items land (any walkable tile, within 10 tiles, all or nothing). Built stone and wood, stacks on the map, and dropping.
+- Decided stockpiles go only on dry tiles colonists can walk on. Built stockpile zones.
 
 ## Next
 
@@ -34,3 +35,4 @@ Design: [docs/game/economy.md](../../docs/game/economy.md)
 - 2026-12-04: Renamed the sky-metal coin to the skybit.
 - 2026-12-04: Answered item stacks and stockpiles.
 - 2026-12-04: Answered where dropped items land and what happens without room.
+- 2026-12-05: Answered where stockpiles can go.

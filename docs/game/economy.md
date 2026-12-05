@@ -18,7 +18,7 @@ Plan: [plans/game/economy.md](../../plans/game/economy.md)
 - Players can never attack trade posts. AI raiders and events can.
 - Production chains start short (RimWorld depth: raw, processed, finished) and grow deeper with research, with intermediate parts in the style of Factorio or Oxygen Not Included. See the [research tree](research-tree.md).
 - Items lie on the ground in stacks: each tile holds at most one stack of one item type, up to a stack limit (75 for now). Work drops its items on the nearest tile with room: an empty one, or a stack of the same item below its limit. Items land on any tile colonists can walk on, shallow water included. A drop looks within 10 tiles; if everything won't fit there, nothing is dropped, and the work that would drop it waits until there's room. Stone and wood are the first items.
-- Stockpile zones are painted on the map and accept any item for now. Filters come later, when there are more items.
+- Stockpile zones are painted on the map and accept any item for now. Filters come later, when there are more items. They go only on dry tiles colonists can walk on, not in shallow water. A stack inside a stockpile counts as stored and isn't hauled.
 
 ## Design
 

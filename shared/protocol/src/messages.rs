@@ -57,6 +57,9 @@ pub enum WireCommand {
     },
     /// Switches between checkboxes and numbered priorities.
     SetNumberedPriorities { numbered: bool },
+    /// Adds the tiles from `from` to `to` (both included) to the
+    /// stockpile zones, or with `add` false, takes them out.
+    Zone { from: Tile, to: Tile, add: bool },
 }
 
 /// What a mark command does.
@@ -65,6 +68,7 @@ pub enum WireTool {
     Mine,
     Chop,
     Cancel,
+    Haul,
 }
 
 /// From a world server to a client.
@@ -164,6 +168,8 @@ pub struct WireChunk {
     pub items: Vec<WireStack>,
     /// Work marks, by tile index in row order, lowest first.
     pub marks: Vec<WireMark>,
+    /// Stockpile zones: 1 for a zoned tile, 0 otherwise.
+    pub zones: Vec<Run>,
 }
 
 /// A work mark on one tile of a chunk.
@@ -171,7 +177,7 @@ pub struct WireChunk {
 pub struct WireMark {
     /// The tile, in row order: `y * 32 + x` inside the chunk.
     pub index: u16,
-    /// 0 mine, 1 chop.
+    /// 0 mine, 1 chop, 2 haul.
     pub mark: u8,
 }
 
@@ -221,6 +227,15 @@ pub struct WireColonist {
     /// 1 to 4.
     pub priorities: Vec<u8>,
     pub job: Option<WireJob>,
+    /// Items the colonist is carrying.
+    pub carrying: Option<WireCarry>,
+}
+
+/// Items a colonist carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WireCarry {
+    pub item: u16,
+    pub count: u16,
 }
 
 /// A colonist's job: a work type (by its position in the fixed order) on

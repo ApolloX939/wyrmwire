@@ -300,19 +300,29 @@ async fn the_controllers_commands_reach_every_player() {
 }
 
 #[tokio::test]
-async fn marks_and_priorities_reach_every_player() {
+async fn marks_zones_and_priorities_reach_every_player() {
     let server = TestServer::dev().await;
     let mut first = Player::connect(&server).await;
     first.join().await;
     let mut second = Player::connect(&server).await;
     second.join().await;
 
-    let tree = Defs::builtin().plants.id_of("tree");
+    let defs = Defs::builtin();
+    let tree = defs.plants.id_of("tree");
+    let grass = defs.terrain.id_of("grass").unwrap();
     let map = first.map.as_ref().unwrap();
-    let pos = (0..64)
-        .flat_map(|y| (0..64).map(move |x| TilePos::new(x, y)))
+    let tiles = || (0..64).flat_map(|y| (0..64).map(move |x| TilePos::new(x, y)));
+    let pos = tiles()
         .find(|&pos| map.plant(pos) == tree)
         .expect("a tree on the dev map");
+    let open = tiles()
+        .find(|&pos| map.terrain(pos) == Some(grass) && map.plant(pos).is_none())
+        .expect("open grass on the dev map");
+    first.command(WireCommand::Zone {
+        from: open.into(),
+        to: open.into(),
+        add: true,
+    });
     first.command(WireCommand::Mark {
         from: pos.into(),
         to: pos.into(),
@@ -330,6 +340,7 @@ async fn marks_and_priorities_reach_every_player() {
     for player in [&first, &second] {
         // Chopping takes longer than this, so the mark is still there.
         assert_eq!(player.map.as_ref().unwrap().mark(pos), Some(Mark::Chop));
+        assert!(player.map.as_ref().unwrap().zoned(open));
         assert_eq!(player.colonists[0].priorities[2], 0);
     }
     server.stop().await;

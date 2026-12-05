@@ -5,8 +5,8 @@
 use bevy_ecs::prelude::*;
 use thiserror::Error;
 use wyrmwire_protocol::{
-    ChunkError, MapSnapshot, NO_PLANT, TickUpdate, Tile, WireChunk, WireColonist, WireCommand,
-    WireJob, WireMark, WireMotion, WireProgress, WireStack, WireTool,
+    ChunkError, MapSnapshot, NO_PLANT, TickUpdate, Tile, WireCarry, WireChunk, WireColonist,
+    WireCommand, WireJob, WireMark, WireMotion, WireProgress, WireStack, WireTool, to_runs,
 };
 
 use crate::colonist::{Name, Position, Walker};
@@ -41,6 +41,8 @@ pub enum NetError {
     BadStack(u16),
     #[error("bad work mark at tile {0} of a chunk")]
     BadMark(u16),
+    #[error("bad stockpile zone value {0} in a chunk")]
+    BadZone(u16),
     #[error("colonist {0} has bad work priorities or job")]
     BadColonist(u32),
     #[error("unknown work type {0}")]
@@ -81,6 +83,10 @@ impl From<ColonistView> for WireColonist {
             job: view.job.map(|job| WireJob {
                 work: job.work as u8,
                 target: job.target.into(),
+            }),
+            carrying: view.carrying.map(|stack| WireCarry {
+                item: stack.item.0,
+                count: stack.count,
             }),
         }
     }
@@ -123,7 +129,8 @@ impl TryFrom<WireColonist> for ColonistView {
     type Error = NetError;
 
     /// Refuses priorities that aren't one per work type and 0 to
-    /// [`MAX_PRIORITY`], and jobs of unknown work.
+    /// [`MAX_PRIORITY`], jobs of unknown work, and carrying nothing. (The
+    /// carried item isn't checked here: that needs the definitions.)
     fn try_from(wire: WireColonist) -> Result<Self, NetError> {
         let bad = NetError::BadColonist(wire.id);
         let priorities: [u8; WORK_TYPES] = wire.priorities.try_into().map_err(|_| bad.clone())?;
@@ -137,6 +144,14 @@ impl TryFrom<WireColonist> for ColonistView {
             }),
             None => None,
         };
+        let carrying = match wire.carrying {
+            Some(carry) if carry.count == 0 => return Err(NetError::BadColonist(wire.id)),
+            Some(carry) => Some(Stack {
+                item: ItemId(carry.item),
+                count: carry.count,
+            }),
+            None => None,
+        };
         Ok(Self {
             id: ColonistId(wire.id),
             name: wire.name,
@@ -147,6 +162,7 @@ impl TryFrom<WireColonist> for ColonistView {
             step_need: wire.step_need,
             priorities,
             job,
+            carrying,
         })
     }
 }
@@ -268,6 +284,7 @@ impl MapSim {
                     WireTool::Mine => MarkTool::Mine,
                     WireTool::Chop => MarkTool::Chop,
                     WireTool::Cancel => MarkTool::Cancel,
+                    WireTool::Haul => MarkTool::Haul,
                 },
             },
             WireCommand::SetPriority {
@@ -289,6 +306,11 @@ impl MapSim {
             WireCommand::SetNumberedPriorities { numbered } => {
                 Command::SetNumberedPriorities(numbered)
             }
+            WireCommand::Zone { from, to, add } => Command::Zone {
+                from: from.into(),
+                to: to.into(),
+                add,
+            },
             WireCommand::MoveLine {
                 colonists,
                 from,
@@ -349,7 +371,15 @@ pub(crate) fn wire_chunk(map: &TileMap, pos: ChunkPos) -> WireChunk {
             })
         })
         .collect();
+    let zones: Vec<u16> = map
+        .chunk(pos)
+        .expect("chunk is on the map")
+        .zones()
+        .iter()
+        .map(|&zoned| u16::from(zoned))
+        .collect();
     let mut chunk = WireChunk::new(pos.x, pos.y, &terrain, &plants, items);
+    chunk.zones = to_runs(&zones);
     chunk.marks = map
         .chunk_marks(pos)
         .into_iter()
@@ -415,6 +445,7 @@ pub(crate) fn decode_chunk(
         terrain: [TerrainId(0); CHUNK_TILES],
         plants: [None; CHUNK_TILES],
         stacks: [None; CHUNK_TILES],
+        zones: [false; CHUNK_TILES],
         marks: Vec::with_capacity(chunk.marks.len()),
     };
     for (tile, id) in layers.terrain.iter_mut().zip(chunk.terrain()?) {
@@ -430,6 +461,13 @@ pub(crate) fn decode_chunk(
             }
             *tile = Some(PlantId(value - 1));
         }
+    }
+    for (tile, value) in layers.zones.iter_mut().zip(chunk.zones()?) {
+        *tile = match value {
+            0 => false,
+            1 => true,
+            _ => return Err(NetError::BadZone(value)),
+        };
     }
     let mut next_index = 0;
     for stack in &chunk.items {
@@ -456,6 +494,7 @@ pub(crate) fn decode_chunk(
         let kind = match mark.mark {
             0 => Mark::Mine,
             1 => Mark::Chop,
+            2 => Mark::Haul,
             _ => return Err(NetError::BadMark(mark.index)),
         };
         if index < next_index || index >= CHUNK_TILES {
@@ -483,8 +522,8 @@ mod tests {
     use crate::terrain::TerrainId;
     use crate::work::{Mark, MarkTool, WorkType};
     use wyrmwire_protocol::{
-        MapSnapshot, Run, TickUpdate, Tile, WireChunk, WireColonist, WireCommand, WireJob,
-        WireMark, WireStack, WireTool,
+        MapSnapshot, Run, TickUpdate, Tile, WireCarry, WireChunk, WireColonist, WireCommand,
+        WireJob, WireMark, WireStack, WireTool,
     };
 
     /// A 70x40 grass map (3x2 chunks) with 3 colonists.
@@ -889,6 +928,10 @@ mod tests {
             }],
             items: Vec::new(),
             marks: Vec::new(),
+            zones: vec![Run {
+                value: 0,
+                length: 1024,
+            }],
         }
     }
 
@@ -931,6 +974,106 @@ mod tests {
         assert_eq!(sim.map().marks().count(), 1);
         assert_eq!(sim.colonist(ColonistId(1)).unwrap().priorities, [3, 2, 3]);
         assert!(sim.numbered_priorities());
+    }
+
+    #[test]
+    fn wire_zones_and_haul_marks_become_sim_commands() {
+        let mut sim = sim();
+        let wood = Defs::builtin().items.id_of("wood").unwrap();
+        sim.drop_items(TilePos::new(60, 30), wood, 10).unwrap();
+        sim.submit_wire(WireCommand::Zone {
+            from: Tile { x: 1, y: 2 },
+            to: Tile { x: 2, y: 2 },
+            add: true,
+        })
+        .unwrap();
+        sim.submit_wire(WireCommand::Mark {
+            from: Tile { x: 59, y: 29 },
+            to: Tile { x: 61, y: 31 },
+            tool: WireTool::Haul,
+        })
+        .unwrap();
+        // Turned off for everyone, so the wood stays where it is.
+        for colonist in 0..3 {
+            sim.submit_wire(WireCommand::SetPriority {
+                colonist,
+                work: WorkType::Hauling as u8,
+                priority: 0,
+            })
+            .unwrap();
+        }
+        sim.step();
+        assert!(sim.map().zoned(TilePos::new(1, 2)));
+        assert!(sim.map().zoned(TilePos::new(2, 2)));
+        assert!(!sim.map().zoned(TilePos::new(3, 2)));
+        assert_eq!(sim.map().mark(TilePos::new(60, 30)), Some(Mark::Haul));
+        // Both reach a client.
+        let snapshot = sim.snapshot();
+        assert_eq!(
+            snapshot.chunks[0].zones,
+            [
+                Run {
+                    value: 0,
+                    length: 2 * 32 + 1
+                },
+                Run {
+                    value: 1,
+                    length: 2
+                },
+                Run {
+                    value: 0,
+                    length: 1024 - 2 * 32 - 3
+                },
+            ]
+        );
+        let copy = TileMap::from_snapshot(&snapshot, &Defs::builtin()).unwrap();
+        assert!(copy.zoned(TilePos::new(2, 2)));
+        assert_eq!(copy.mark(TilePos::new(60, 30)), Some(Mark::Haul));
+    }
+
+    #[test]
+    fn a_carried_load_converts_both_ways() {
+        let defs = Defs::builtin();
+        let map = TileMap::new(40, 10, TerrainId(0)).unwrap();
+        let wood = defs.items.id_of("wood").unwrap();
+        let mut sim = MapSim::new(map, defs, 42, 7);
+        let ash = sim.spawn_colonist("Ash", TilePos::new(20, 5)).unwrap();
+        sim.drop_items(TilePos::new(21, 5), wood, 30).unwrap();
+        sim.submit(Command::Zone {
+            from: TilePos::new(0, 0),
+            to: TilePos::new(0, 0),
+            add: true,
+        });
+        sim.submit(Command::Mark {
+            from: TilePos::new(21, 5),
+            to: TilePos::new(21, 5),
+            tool: MarkTool::Haul,
+        });
+        sim.run(5);
+        let view = sim.colonist(ash).unwrap();
+        assert_eq!(
+            view.carrying,
+            Some(Stack {
+                item: wood,
+                count: 30
+            })
+        );
+        let wire = WireColonist::from(view.clone());
+        assert_eq!(
+            wire.carrying,
+            Some(WireCarry {
+                item: wood.0,
+                count: 30
+            })
+        );
+        assert_eq!(ColonistView::try_from(wire.clone()), Ok(view));
+        // A load of nothing is refused.
+        let mut empty = wire;
+        empty.carrying = Some(WireCarry { item: 0, count: 0 });
+        assert_eq!(
+            ColonistView::try_from(empty),
+            Err(NetError::BadColonist(ash.0))
+        );
     }
 
     #[test]
@@ -1027,12 +1170,12 @@ mod tests {
     }
 
     #[test]
-    fn bad_marks_and_colonists_from_the_server_are_refused() {
+    fn bad_marks_zones_and_colonists_from_the_server_are_refused() {
         let defs = Defs::builtin();
         let check = |s: MapSnapshot| TileMap::from_snapshot(&s, &defs).unwrap_err();
         let mark = |index, mark| WireMark { index, mark };
         for (marks, why) in [
-            (vec![mark(3, 2)], NetError::BadMark(3)),
+            (vec![mark(3, 3)], NetError::BadMark(3)),
             (vec![mark(1024, 0)], NetError::BadMark(1024)),
             (vec![mark(5, 0), mark(5, 1)], NetError::BadMark(5)),
         ] {
@@ -1040,6 +1183,15 @@ mod tests {
             marked.marks = marks;
             assert_eq!(check(snapshot(40, 10, vec![uniform(0, 0, 0), marked])), why);
         }
+        let mut zoned = uniform(1, 0, 0);
+        zoned.zones = vec![Run {
+            value: 2,
+            length: 1024,
+        }];
+        assert_eq!(
+            check(snapshot(40, 10, vec![uniform(0, 0, 0), zoned])),
+            NetError::BadZone(2)
+        );
         let mut wire = WireColonist::from(sim().colonist(ColonistId(0)).unwrap());
         wire.priorities = vec![3, 3];
         assert_eq!(

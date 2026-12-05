@@ -54,6 +54,8 @@ pub struct Chunk {
     terrain: Box<[TerrainId; CHUNK_TILES]>,
     plants: Box<[Option<PlantId>; CHUNK_TILES]>,
     stacks: Box<[Option<Stack>; CHUNK_TILES]>,
+    /// Whether each tile is in a stockpile zone.
+    zones: Box<[bool; CHUNK_TILES]>,
 }
 
 impl Chunk {
@@ -62,6 +64,7 @@ impl Chunk {
             terrain: Box::new([terrain; CHUNK_TILES]),
             plants: Box::new([None; CHUNK_TILES]),
             stacks: Box::new([None; CHUNK_TILES]),
+            zones: Box::new([false; CHUNK_TILES]),
         }
     }
 
@@ -78,6 +81,12 @@ impl Chunk {
     /// All tiles' stacks of items, row by row, like [`Chunk::tiles`].
     pub fn stacks(&self) -> &[Option<Stack>] {
         &self.stacks[..]
+    }
+
+    /// Whether each tile is in a stockpile zone, row by row, like
+    /// [`Chunk::tiles`].
+    pub fn zones(&self) -> &[bool] {
+        &self.zones[..]
     }
 
     /// Terrain at a position inside the chunk (0 to 31 on each side).
@@ -97,6 +106,7 @@ pub(crate) struct ChunkLayers {
     pub terrain: [TerrainId; CHUNK_TILES],
     pub plants: [Option<PlantId>; CHUNK_TILES],
     pub stacks: [Option<Stack>; CHUNK_TILES],
+    pub zones: [bool; CHUNK_TILES],
     /// Work marks by tile index, lowest first.
     pub marks: Vec<(u16, Mark)>,
 }
@@ -225,7 +235,8 @@ impl TileMap {
     }
 
     /// Puts a stack of items on a tile, replacing what was there, or clears
-    /// it with `None`. Returns `false` off the map.
+    /// it with `None` (and its Haul mark with it). Returns `false` off the
+    /// map.
     pub fn set_stack(&mut self, pos: TilePos, stack: Option<Stack>) -> bool {
         let Some((chunk, local)) = self.locate(pos) else {
             return false;
@@ -233,6 +244,30 @@ impl TileMap {
         let tile = &mut self.chunks[chunk].stacks[local];
         if *tile != stack {
             *tile = stack;
+            self.changed[chunk] = true;
+            self.unsaved[chunk] = true;
+        }
+        if stack.is_none() && self.mark(pos) == Some(Mark::Haul) {
+            self.set_mark(pos, None);
+        }
+        true
+    }
+
+    /// Whether a tile is in a stockpile zone. `false` off the map.
+    pub fn zoned(&self, pos: TilePos) -> bool {
+        self.locate(pos)
+            .is_some_and(|(chunk, local)| self.chunks[chunk].zones[local])
+    }
+
+    /// Puts a tile in a stockpile zone or takes it out. Returns `false`
+    /// off the map.
+    pub fn set_zoned(&mut self, pos: TilePos, zoned: bool) -> bool {
+        let Some((chunk, local)) = self.locate(pos) else {
+            return false;
+        };
+        let tile = &mut self.chunks[chunk].zones[local];
+        if *tile != zoned {
+            *tile = zoned;
             self.changed[chunk] = true;
             self.unsaved[chunk] = true;
         }
@@ -319,11 +354,13 @@ impl TileMap {
         if *chunk.terrain != layers.terrain
             || *chunk.plants != layers.plants
             || *chunk.stacks != layers.stacks
+            || *chunk.zones != layers.zones
             || marks_differ
         {
             *chunk.terrain = layers.terrain;
             *chunk.plants = layers.plants;
             *chunk.stacks = layers.stacks;
+            *chunk.zones = layers.zones;
             self.changed[index] = true;
             self.unsaved[index] = true;
         }

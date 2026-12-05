@@ -16,4 +16,4 @@ fn seed_42_always_makes_the_same_map() {
         RECORDED
     );
 }
-const RECORDED: u64 = 11303910696013845127;
+const RECORDED: u64 = 17787165109499888263;

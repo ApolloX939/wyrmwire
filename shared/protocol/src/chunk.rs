@@ -35,6 +35,7 @@ impl WireChunk {
             plants: to_runs(plants),
             items,
             marks: Vec::new(),
+            zones: to_runs(&[0; CHUNK_TILES]),
         }
     }
 
@@ -46,6 +47,11 @@ impl WireChunk {
     /// The plant values (see [`NO_PLANT`]), in row order.
     pub fn plants(&self) -> Result<Vec<u16>, ChunkError> {
         from_runs(&self.plants)
+    }
+
+    /// The zone values (1 zoned, 0 not), in row order.
+    pub fn zones(&self) -> Result<Vec<u16>, ChunkError> {
+        from_runs(&self.zones)
     }
 }
 
