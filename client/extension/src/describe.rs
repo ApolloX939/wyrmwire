@@ -100,6 +100,10 @@ mod tests {
 
     #[test]
     fn refusals_say_what_to_do() {
+        let version_mismatch = format!(
+            "The account service runs a different version of the game (protocol 7, this game {}). Update the game.",
+            wyrmwire_protocol::PROTOCOL_VERSION
+        );
         let cases = [
             (
                 AccountRefusal::WrongCredentials,
@@ -116,7 +120,7 @@ mod tests {
             ),
             (
                 AccountRefusal::VersionMismatch { server: 7 },
-                "The account service runs a different version of the game (protocol 7, this game 1). Update the game.",
+                version_mismatch.as_str(),
             ),
         ];
         for (why, text) in cases {

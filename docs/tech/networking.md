@@ -57,7 +57,7 @@ Plan: [plans/tech/networking.md](../../plans/tech/networking.md)
 - Account service messages are protocol types too, with the same format byte. Sign-up, login and recovery carry the protocol version and must come first on a connection. Ticket requests and new recovery codes need a logged-in connection.
 - Map terrain is sent in 32x32 chunks, run-length encoded.
 - A tick update holds the chunks whose terrain changed and the colonists that changed. A colonist is sent in full when it's new or its route changed. While it walks along a route, only its motion is sent: tile, progress, and how many path tiles are left. The client trims its copy of the path to match.
-- Commands from players are checked before they reach the sim: unknown terrain or colonists are refused.
+- Player commands so far: move a colonist to a tile, move colonists along a line (each colonist once), and set a tile's terrain (for testing). They're checked before they reach the sim: unknown terrain or colonists, or a colonist given twice, are refused.
 - Tests record the bytes of sample messages and of a ticket, so a format change fails them until the protocol version (or ticket format) is raised.
 
 Measured on generated maps with 30 colonists walking:

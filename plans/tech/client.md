@@ -28,6 +28,7 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - Added client.toml and the dev keys; the dev world now checks real tickets.
 - Built connecting and playing online: the sans-IO `Connection` and the UDP `Driver`, the client's copy of the world (`WorldState`), the `NetClient` node, `MapView`'s online mode, and the menu, world, and sandbox screens. Tests: Rust unit tests, in-process end-to-end tests against the real services, the headless smoke test, a headless online test against the dev services (`cargo make godot-online`), and benchmarks.
 - Decided line moves by right-dragging, the work tool bar, and the work tab.
+- Built line moves: right-drag shows where each colonist will stand and sends the order. The smoke and online tests check them.
 
 ## Next
 

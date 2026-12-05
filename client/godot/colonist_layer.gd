@@ -1,7 +1,8 @@
 # Draws colonists over the map and handles selecting and ordering them:
 # click to select, Shift-click to add or remove, drag a box to select
-# several, right-click a tile to send the selection there. All controls
-# are input actions, so they can be rebound.
+# several, right-click a tile to send the selection there, or right-drag
+# a line to spread them along it. All controls are input actions, so they
+# can be rebound.
 extends Node2D
 
 const TILE := 32.0
@@ -19,6 +20,8 @@ var _selected := {}  # colonist id -> true
 var _dragging := false
 var _drag_start := Vector2.ZERO  # world position
 var _drag_start_screen := Vector2.ZERO
+var _lining := false  # right button held after ordering
+var _line_start := Vector2i.ZERO  # tile
 
 
 func clear_selection() -> void:
@@ -40,9 +43,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		_finish_selection()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("order_move") and not _selected.is_empty():
-		var tile := Vector2i((get_global_mouse_position() / TILE).floor())
-		map_view.order_move(PackedInt64Array(_selected.keys()), tile.x, tile.y)
+		_lining = true
+		_line_start = _mouse_tile()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_released("order_move") and _lining:
+		_lining = false
+		var ids := PackedInt64Array(_selected.keys())
+		var end := _mouse_tile()
+		if end == _line_start:
+			map_view.order_move(ids, end.x, end.y)
+		else:
+			map_view.order_line(ids, _line_start, end)
+		get_viewport().set_input_as_handled()
+
+
+func _mouse_tile() -> Vector2i:
+	return Vector2i((get_global_mouse_position() / TILE).floor())
 
 
 func _finish_selection() -> void:
@@ -109,6 +125,16 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.8))
 		draw_string(font, center + Vector2(-width / 2.0, RADIUS + 16.0), name_text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+	if _lining and not _selected.is_empty() and _mouse_tile() != _line_start:
+		var slots: Array = map_view.line_slots(_line_start, _mouse_tile(), _selected.size())
+		var ends := PackedVector2Array([
+			(Vector2(_line_start) + Vector2(0.5, 0.5)) * TILE,
+			(Vector2(_mouse_tile()) + Vector2(0.5, 0.5)) * TILE,
+		])
+		draw_polyline(ends, Color(1, 1, 1, 0.35), 2.0)
+		for slot: Vector2i in slots:
+			draw_rect(Rect2(Vector2(slot) * TILE, Vector2(TILE, TILE)).grow(-4.0),
+				Color(1, 1, 1, 0.8), false, 2.0)
 	if _dragging and get_viewport().get_mouse_position().distance_to(_drag_start_screen) >= CLICK_SLOP:
 		var box := _drag_rect()
 		draw_rect(box, Color(1, 1, 1, 0.12))

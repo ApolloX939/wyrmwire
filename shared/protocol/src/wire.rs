@@ -112,6 +112,11 @@ mod tests {
                 colonist: 7,
                 target: Tile { x: -3, y: 40 },
             }),
+            ClientMessage::Command(WireCommand::MoveLine {
+                colonists: vec![1, 7],
+                from: Tile { x: 0, y: 5 },
+                to: Tile { x: 9, y: -5 },
+            }),
             ClientMessage::Command(WireCommand::SetTerrain {
                 tile: Tile { x: 1, y: 2 },
                 terrain: 5,

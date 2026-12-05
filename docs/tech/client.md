@@ -21,7 +21,7 @@ Plan: [plans/tech/client.md](../../plans/tech/client.md)
 - A tile is 32 pixels across at 1x zoom.
 - The map camera pans with WASD or the arrow keys and with middle-mouse drag, and zooms with the mouse wheel (or = and -) toward the cursor. These are input actions in the project settings, so they can be rebound.
 - Colonists are drawn as colored circles with their names, moving smoothly between tiles; selected ones get a ring and show their path.
-- Selecting and ordering work as in RimWorld: click selects a colonist, Shift-click adds or removes one, dragging a box selects several, and right-click sends the selection to a tile. Right-dragging at the destination draws a line to spread them along.
+- Selecting and ordering work as in RimWorld: click selects a colonist, Shift-click adds or removes one, dragging a box selects several, and right-click sends the selection to a tile. Right-dragging at the destination draws a line to spread them along, showing the tile each will stand on.
 - Work is marked with a tool bar (Mine, Chop, Stockpile, Remove stockpile, Cancel): pick a tool, then drag a rectangle. Right-click or Esc drops the tool, and each tool has a key that can be rebound. The map shows rock walls, trees, items with their counts, marked work, and stockpile zones. A work tab shows the priorities grid.
 - Space pauses and 1, 2, and 3 set the speed. Like the camera controls, these are input actions that can be rebound.
 - The Offline sandbox is the old dev view: a generated 250x250 map with 3 colonists, running the sim locally, with a small panel to see or type the seed, make a new map, see the terrain under the mouse, and see the speed and tick.

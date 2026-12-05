@@ -7,7 +7,9 @@ extends SceneTree
 
 const WAIT_MSEC := 10_000
 ## The whole test's limit, so a script error fails it instead of hanging.
-const LIMIT_SEC := 60.0
+const LIMIT_SEC := 90.0
+## How long colonists get to walk to a line order.
+const WALK_MSEC := 30_000
 
 var _net: Node
 var _map: Node2D
@@ -71,6 +73,8 @@ func _run() -> void:
 		return _fail("the ordered colonist didn't move")
 	if _map.tick() <= start_tick:
 		return _fail("the world's tick didn't advance")
+	if not await _check_line_order(start):
+		return
 
 	_net.leave()
 	await process_frame
@@ -81,6 +85,44 @@ func _run() -> void:
 		return
 	print("ONLINE TEST PASSED as ", username)
 	quit(0)
+
+
+# Orders every colonist along a row through `start` and checks they end up
+# on their own tiles, each at or near a slot of the line (the server moves
+# a slot to the nearest free tile if it's blocked).
+func _check_line_order(start: Vector2i) -> bool:
+	var ids := PackedInt64Array()
+	for colonist: Dictionary in _map.colonists():
+		ids.append(colonist["id"])
+	var from := start - Vector2i(4, 0)
+	var to := start + Vector2i(4, 0)
+	var slots: Array = _map.line_slots(from, to, ids.size())
+	_map.order_line(ids, from, to)
+	var ordered_at: int = _map.tick()
+	var deadline := Time.get_ticks_msec() + WALK_MSEC
+	var tiles := {}
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		tiles.clear()
+		var walking := false
+		for colonist: Dictionary in _map.colonists():
+			walking = walking or not colonist["path"].is_empty()
+			tiles[colonist["tile"]] = true
+		if _map.tick() > ordered_at + 2 and not walking and tiles.size() == ids.size() and _near_slots(tiles.keys(), slots):
+			return true
+	_fail("the line order left colonists on %s; slots %s" % [tiles.keys(), slots])
+	return false
+
+
+## Whether every tile is within 3 tiles of a slot.
+func _near_slots(tiles: Array, slots: Array) -> bool:
+	for tile: Vector2i in tiles:
+		var near := false
+		for slot: Vector2i in slots:
+			near = near or (tile - slot).length() <= 3.0
+		if not near:
+			return false
+	return true
 
 
 # Logs in through the menu with the Net autoload, joins from the world

@@ -59,7 +59,7 @@ mod tests {
         let banner = client_banner();
         assert!(banner.contains("Wyrmwire client"));
         assert!(banner.contains(env!("CARGO_PKG_VERSION")));
-        assert!(banner.contains("protocol 1"));
+        assert!(banner.contains(&format!("protocol {}", wyrmwire_protocol::PROTOCOL_VERSION)));
         assert!(banner.contains("20 ticks/sec"));
     }
 }

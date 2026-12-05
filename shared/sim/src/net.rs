@@ -30,6 +30,8 @@ pub enum NetError {
     UnknownTerrain(u16),
     #[error("unknown colonist {0}")]
     UnknownColonist(u32),
+    #[error("colonist {0} given twice")]
+    RepeatedColonist(u32),
     #[error("colonist {0} moved further along its path than it has")]
     PathOutOfStep(u32),
 }
@@ -186,24 +188,47 @@ impl MapSim {
                     terrain: TerrainId(terrain),
                 }
             }
-            WireCommand::MoveTo { colonist, target } => {
-                let id = ColonistId(colonist);
-                let known = self
-                    .world
-                    .query::<&ColonistId>()
-                    .iter(&self.world)
-                    .any(|&c| c == id);
-                if !known {
-                    return Err(NetError::UnknownColonist(colonist));
+            WireCommand::MoveTo { colonist, target } => Command::MoveTo {
+                colonist: self.known_colonist(colonist)?,
+                target: target.into(),
+            },
+            WireCommand::MoveLine {
+                colonists,
+                from,
+                to,
+            } => {
+                let mut ids = Vec::with_capacity(colonists.len());
+                for colonist in colonists {
+                    let id = self.known_colonist(colonist)?;
+                    if ids.contains(&id) {
+                        return Err(NetError::RepeatedColonist(colonist));
+                    }
+                    ids.push(id);
                 }
-                Command::MoveTo {
-                    colonist: id,
-                    target: target.into(),
+                Command::MoveLine {
+                    colonists: ids,
+                    from: from.into(),
+                    to: to.into(),
                 }
             }
         };
         self.submit(command);
         Ok(())
+    }
+
+    /// The colonist with this wire id, if there is one.
+    fn known_colonist(&mut self, colonist: u32) -> Result<ColonistId, NetError> {
+        let id = ColonistId(colonist);
+        let known = self
+            .world
+            .query::<&ColonistId>()
+            .iter(&self.world)
+            .any(|&c| c == id);
+        if known {
+            Ok(id)
+        } else {
+            Err(NetError::UnknownColonist(colonist))
+        }
     }
 }
 
@@ -566,6 +591,46 @@ mod tests {
         assert_eq!(sim.map().terrain(TilePos::new(2, 3)), Some(rock()));
         let colonist = sim.colonist(ColonistId(2)).unwrap();
         assert!(colonist.searching || !colonist.path.is_empty());
+    }
+
+    #[test]
+    fn a_wire_line_order_spreads_colonists_along_it() {
+        let mut sim = sim();
+        sim.submit_wire(WireCommand::MoveLine {
+            colonists: vec![0, 1, 2],
+            from: Tile { x: 10, y: 30 },
+            to: Tile { x: 18, y: 30 },
+        })
+        .unwrap();
+        sim.run(400);
+        let mut tiles: Vec<TilePos> = sim.colonists().iter().map(|c| c.pos).collect();
+        tiles.sort_by_key(|t| (t.x, t.y));
+        assert_eq!(
+            tiles,
+            [
+                TilePos::new(10, 30),
+                TilePos::new(14, 30),
+                TilePos::new(18, 30)
+            ]
+        );
+    }
+
+    #[test]
+    fn wire_line_orders_with_unknown_or_repeated_colonists_are_refused() {
+        let mut sim = sim();
+        let line = |colonists: Vec<u32>| WireCommand::MoveLine {
+            colonists,
+            from: Tile { x: 10, y: 30 },
+            to: Tile { x: 18, y: 30 },
+        };
+        assert_eq!(
+            sim.submit_wire(line(vec![0, 3])),
+            Err(NetError::UnknownColonist(3))
+        );
+        assert_eq!(
+            sim.submit_wire(line(vec![1, 0, 1])),
+            Err(NetError::RepeatedColonist(1))
+        );
     }
 
     #[test]

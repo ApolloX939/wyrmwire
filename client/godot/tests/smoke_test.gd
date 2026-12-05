@@ -8,8 +8,8 @@ func _initialize() -> void:
 		_fail("the Rust extension isn't loaded (class WyrmwireInfo not found)")
 		return
 	var info: Object = ClassDB.instantiate("WyrmwireInfo")
-	if info.protocol_version() != 1:
-		_fail("expected protocol version 1, got %s" % info.protocol_version())
+	if info.protocol_version() != 2:
+		_fail("expected protocol version 2, got %s" % info.protocol_version())
 		return
 	if info.ticks_per_second() != 20:
 		_fail("expected 20 ticks per second, got %s" % info.ticks_per_second())
@@ -51,6 +51,8 @@ func _check_map_view() -> bool:
 		return false
 	if not _check_colonists(view):
 		return false
+	if not _check_line_order(view):
+		return false
 	if view.map_seed() != 42:
 		_fail("expected seed 42, got %s" % view.map_seed())
 		return false
@@ -90,6 +92,31 @@ func _check_colonists(view: Node2D) -> bool:
 	view.set_speed(2)
 	if view.speed() != 2:
 		_fail("expected speed 2, got %s" % view.speed())
+		return false
+	return true
+
+
+# A line order spreads the colonists along it, one per tile; the preview
+# shows where they'll stand.
+func _check_line_order(view: Node2D) -> bool:
+	var slots: Array = view.line_slots(Vector2i(10, 30), Vector2i(18, 30), 3)
+	if slots != [Vector2i(10, 30), Vector2i(14, 30), Vector2i(18, 30)]:
+		_fail("expected 3 evenly spaced slots, got %s" % [slots])
+		return false
+	var ids := PackedInt64Array()
+	for colonist: Dictionary in view.colonists():
+		ids.append(colonist["id"])
+	var start: Vector2i = view.colonists()[0]["tile"]
+	view.order_line(ids, start + Vector2i(-4, 2), start + Vector2i(4, 2))
+	view.run_ticks(400)
+	var tiles := {}
+	for colonist: Dictionary in view.colonists():
+		if not colonist["path"].is_empty():
+			_fail("colonist %s should have arrived after 400 ticks" % colonist["name"])
+			return false
+		tiles[colonist["tile"]] = true
+	if tiles.size() != 3:
+		_fail("line order put colonists on the same tile: %s" % [tiles.keys()])
 		return false
 	return true
 

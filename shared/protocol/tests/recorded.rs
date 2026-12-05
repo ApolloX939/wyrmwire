@@ -18,6 +18,14 @@ fn move_to() -> ClientMessage {
     })
 }
 
+fn move_line() -> ClientMessage {
+    ClientMessage::Command(WireCommand::MoveLine {
+        colonists: vec![2, 300],
+        from: Tile { x: -1, y: 64 },
+        to: Tile { x: 3, y: 64 },
+    })
+}
+
 fn rejected() -> ServerMessage {
     ServerMessage::Rejected(RejectReason::VersionMismatch { server: 2 })
 }
@@ -71,7 +79,7 @@ where
 
 #[test]
 fn the_protocol_version_matches_the_recordings() {
-    assert_eq!(PROTOCOL_VERSION, 1);
+    assert_eq!(PROTOCOL_VERSION, 2);
 }
 
 #[test]
@@ -82,6 +90,11 @@ fn hello_never_changes() {
 #[test]
 fn move_to_never_changes() {
     check(move_to(), &[0, 1, 1, 172, 2, 1, 128, 1]);
+}
+
+#[test]
+fn move_line_never_changes() {
+    check(move_line(), &[0, 1, 2, 2, 2, 172, 2, 1, 128, 1, 6, 128, 1]);
 }
 
 #[test]

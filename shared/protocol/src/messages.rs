@@ -30,13 +30,16 @@ pub struct Hello {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WireCommand {
     /// For tests and debugging until building exists.
-    SetTerrain {
-        tile: Tile,
-        terrain: u16,
-    },
-    MoveTo {
-        colonist: u32,
-        target: Tile,
+    SetTerrain { tile: Tile, terrain: u16 },
+    /// Each colonist gets its own tile: the target or the nearest free
+    /// one.
+    MoveTo { colonist: u32, target: Tile },
+    /// Spreads the colonists evenly along the line from `from` to `to`,
+    /// one per tile, in order along it. Each colonist at most once.
+    MoveLine {
+        colonists: Vec<u32>,
+        from: Tile,
+        to: Tile,
     },
 }
 

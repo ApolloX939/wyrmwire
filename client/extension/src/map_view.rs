@@ -16,6 +16,7 @@ use wyrmwire_protocol::{Tile, WireCommand};
 use wyrmwire_sim::map::{CHUNK_SIZE, Chunk, ChunkPos, TileMap, TilePos};
 use wyrmwire_sim::map_sim::{ColonistId, ColonistView, Command, MapSim};
 use wyrmwire_sim::mapgen::{MapGenSettings, MapGenerator};
+use wyrmwire_sim::orders;
 use wyrmwire_sim::speed::{GameSpeed, TickClock};
 use wyrmwire_sim::terrain::{TerrainDefs, TerrainId};
 
@@ -26,6 +27,9 @@ pub const TILE_PIXELS: f32 = 32.0;
 
 /// Largest map side the view will generate.
 const MAX_SIDE: i64 = 2_000;
+
+/// Most slots [`MapView::line_slots`] gives.
+const MAX_LINE: i64 = 1_000;
 
 /// Starting colonists in the dev view.
 const STARTING_COLONISTS: usize = 3;
@@ -228,6 +232,59 @@ impl MapView {
             }
             None => {}
         }
+    }
+
+    /// Orders colonists to spread evenly along the line from `from` to
+    /// `to`, one per tile, in order along it. Applied on the next tick.
+    #[func]
+    fn order_line(&mut self, ids: PackedInt64Array, from: Vector2i, to: Vector2i) {
+        let mut colonists: Vec<u32> = Vec::new();
+        for id in ids
+            .as_slice()
+            .iter()
+            .filter_map(|&id| u32::try_from(id).ok())
+        {
+            if !colonists.contains(&id) {
+                colonists.push(id);
+            }
+        }
+        match &mut self.source {
+            Some(Source::Local(sim)) => sim.submit(Command::MoveLine {
+                colonists: colonists.into_iter().map(ColonistId).collect(),
+                from: TilePos::new(from.x, from.y),
+                to: TilePos::new(to.x, to.y),
+            }),
+            Some(Source::Online(net)) => {
+                let mut net = net.bind_mut();
+                if let Some(connection) = net.connection() {
+                    connection.send_command(WireCommand::MoveLine {
+                        colonists,
+                        from: Tile {
+                            x: from.x,
+                            y: from.y,
+                        },
+                        to: Tile { x: to.x, y: to.y },
+                    });
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Where `count` colonists ordered along the line from `from` to `to`
+    /// will stand, for drawing the line before it's ordered. The sim moves
+    /// a slot to the nearest free tile if it's blocked or taken.
+    #[func]
+    fn line_slots(&self, from: Vector2i, to: Vector2i, count: i64) -> Array<Vector2i> {
+        let count = usize::try_from(count.clamp(0, MAX_LINE)).unwrap_or(0);
+        orders::line_slots(
+            TilePos::new(from.x, from.y),
+            TilePos::new(to.x, to.y),
+            count,
+        )
+        .into_iter()
+        .map(|tile| Vector2i::new(tile.x, tile.y))
+        .collect()
     }
 
     /// Runs ticks right away, regardless of speed. For tests; local maps
