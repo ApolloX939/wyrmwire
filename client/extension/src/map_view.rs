@@ -104,6 +104,42 @@ pub fn stacks_in(map: &TileMap, from: TilePos, to: TilePos) -> Vec<(TilePos, Sta
     found
 }
 
+/// Sides of a stockpile tile with no stockpile beside them, as bits.
+pub const EDGE_UP: u8 = 1;
+pub const EDGE_RIGHT: u8 = 2;
+pub const EDGE_DOWN: u8 = 4;
+pub const EDGE_LEFT: u8 = 8;
+
+/// The stockpile tiles from `from` to `to` (both included), row by row,
+/// each with its edges: the sides with no stockpile beside them.
+pub fn zones_in(map: &TileMap, from: TilePos, to: TilePos) -> Vec<(TilePos, u8)> {
+    let x0 = from.x.max(0);
+    let y0 = from.y.max(0);
+    let x1 = to.x.min(map.width() as i32 - 1);
+    let y1 = to.y.min(map.height() as i32 - 1);
+    let mut found = Vec::new();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            if !map.zoned(TilePos::new(x, y)) {
+                continue;
+            }
+            let mut edges = 0;
+            for (dx, dy, edge) in [
+                (0, -1, EDGE_UP),
+                (1, 0, EDGE_RIGHT),
+                (0, 1, EDGE_DOWN),
+                (-1, 0, EDGE_LEFT),
+            ] {
+                if !map.zoned(TilePos::new(x + dx, y + dy)) {
+                    edges |= edge;
+                }
+            }
+            found.push((TilePos::new(x, y), edges));
+        }
+    }
+    found
+}
+
 /// A work type's name, as the work tab shows it.
 pub fn work_name(work: WorkType) -> &'static str {
     match work {
@@ -247,9 +283,10 @@ impl MapView {
     /// Colonists, by id. Each is a dictionary: `id` (int), `name`,
     /// `tile` (Vector2i), `draw_tile` (Vector2, part way into a step),
     /// `path` (PackedVector2Array of tiles still to walk), `priorities`
-    /// (PackedInt32Array, one per work type: 0 off, 1 to 4), and its job:
+    /// (PackedInt32Array, one per work type: 0 off, 1 to 4), its job:
     /// `job_work` (the work type's number, or -1 with no job) and
-    /// `job_target` (Vector2i).
+    /// `job_target` (Vector2i), and its load: `carry_count` (0 for none)
+    /// and `carry_color` (the item's color).
     #[func]
     fn colonists(&self) -> Array<VarDictionary> {
         let mut list = Array::new();
@@ -276,6 +313,15 @@ impl MapView {
             };
             info.set("job_work", work);
             info.set("job_target", Vector2i::new(target.x, target.y));
+            let (count, color) = match colonist.carrying {
+                Some(load) => {
+                    let c = self.defs.items.get(load.item).color;
+                    (load.count, Color::from_rgba8(c.0, c.1, c.2, 255))
+                }
+                None => (0, Color::TRANSPARENT_BLACK),
+            };
+            info.set("carry_count", i64::from(count));
+            info.set("carry_color", color);
             list.push(&info);
         }
         list
@@ -417,16 +463,61 @@ impl MapView {
             .collect()
     }
 
+    /// The stockpile tiles from `from` to `to` (both included), for
+    /// drawing: each has `tile` and `edges`, the sides with no stockpile
+    /// beside them (bits: 1 up, 2 right, 4 down, 8 left).
+    #[func]
+    fn zones_in(&self, from: Vector2i, to: Vector2i) -> Array<VarDictionary> {
+        let from = TilePos::new(from.x, from.y);
+        let to = TilePos::new(to.x, to.y);
+        let zones = self
+            .read(|shown| zones_in(shown.map, from, to))
+            .unwrap_or_default();
+        zones
+            .into_iter()
+            .map(|(pos, edges)| {
+                let mut info = VarDictionary::new();
+                info.set("tile", Vector2i::new(pos.x, pos.y));
+                info.set("edges", i64::from(edges));
+                info
+            })
+            .collect()
+    }
+
+    /// Adds the tiles from `from` to `to` (both included) to stockpiles,
+    /// or with `add` false, takes them out. Stockpiles only go on dry
+    /// tiles colonists can walk on.
+    #[func]
+    fn zone(&mut self, from: Vector2i, to: Vector2i, add: bool) {
+        self.command(
+            Command::Zone {
+                from: TilePos::new(from.x, from.y),
+                to: TilePos::new(to.x, to.y),
+                add,
+            },
+            WireCommand::Zone {
+                from: Tile {
+                    x: from.x,
+                    y: from.y,
+                },
+                to: Tile { x: to.x, y: to.y },
+                add,
+            },
+        );
+    }
+
     /// Marks the tiles from `from` to `to` (both included) for work: tool
-    /// 0 mines, 1 chops, 2 cancels. Marks only go on what they fit.
+    /// 0 mines, 1 chops, 2 cancels, 3 hauls. Marks only go on what they
+    /// fit.
     #[func]
     fn mark(&mut self, from: Vector2i, to: Vector2i, tool: i64) {
         let (local, wire) = match tool {
             0 => (MarkTool::Mine, WireTool::Mine),
             1 => (MarkTool::Chop, WireTool::Chop),
             2 => (MarkTool::Cancel, WireTool::Cancel),
+            3 => (MarkTool::Haul, WireTool::Haul),
             _ => {
-                godot_error!("tool must be 0 to 2, got {tool}");
+                godot_error!("tool must be 0 to 3, got {tool}");
                 return;
             }
         };
@@ -784,6 +875,26 @@ mod tests {
             3
         );
         assert!(stacks_in(&map, TilePos::new(9, 9), TilePos::new(1, 1)).is_empty());
+    }
+
+    #[test]
+    fn stockpiles_are_listed_with_their_edges() {
+        let mut map = TileMap::new(40, 40, TerrainId(0)).unwrap();
+        for (x, y) in [(0, 0), (1, 0), (1, 1), (5, 5)] {
+            map.set_zoned(TilePos::new(x, y), true);
+        }
+        assert_eq!(
+            zones_in(&map, TilePos::new(-3, -3), TilePos::new(3, 3)),
+            [
+                (TilePos::new(0, 0), EDGE_UP | EDGE_DOWN | EDGE_LEFT),
+                (TilePos::new(1, 0), EDGE_UP | EDGE_RIGHT),
+                (TilePos::new(1, 1), EDGE_RIGHT | EDGE_DOWN | EDGE_LEFT),
+            ]
+        );
+        assert_eq!(
+            zones_in(&map, TilePos::new(5, 5), TilePos::new(50, 50)),
+            [(TilePos::new(5, 5), 15)]
+        );
     }
 
     #[test]

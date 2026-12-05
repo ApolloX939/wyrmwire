@@ -1,9 +1,9 @@
-# The work tool bar along the bottom (Work, then the Mine, Chop, and
-# Cancel tools) and the work window it opens: a grid of colonists by work
-# types. By default each cell is a checkbox, and colonists do their
-# checked work in the fixed order. With Numbered on, each cell is a
-# priority, 1 (first) to 4, or off: click for the next one, right-click
-# for the one before.
+# The work tool bar along the bottom (Work, then the Mine, Chop, Cancel,
+# and Haul tools, then Stockpile and Remove stockpile) and the work window
+# it opens: a grid of colonists by work types. By default each cell is a
+# checkbox, and colonists do their checked work in the fixed order. With
+# Numbered on, each cell is a priority, 1 (first) to 4, or off: click for
+# the next one, right-click for the one before.
 extends CanvasLayer
 
 ## How long a cell keeps what the player set before showing the map's
@@ -33,7 +33,11 @@ var _pending_mode := []  # [numbered, seconds it ends], or empty
 
 
 func _ready() -> void:
-	_tool_buttons = [%MineButton, %ChopButton, %CancelButton]
+	# By tool number.
+	_tool_buttons = [
+		%MineButton, %ChopButton, %CancelButton, %HaulButton, %StockpileButton,
+		%RemoveStockpileButton,
+	]
 	for i in _tool_buttons.size():
 		var tool := i
 		_tool_buttons[i].toggled.connect(func(on: bool) -> void: _on_tool_toggled(tool, on))

@@ -2,14 +2,17 @@
 # click to select, Shift-click to add or remove, drag a box to select
 # several, right-click a tile to send the selection there, or right-drag
 # a line to spread them along it. A selected colonist with a job shows
-# the work under its name and outlines the job's tile. All controls are
-# input actions, so they can be rebound.
+# the work under its name and outlines the job's tile. A colonist carrying
+# a load shows a small square in the item's color, with the count, at its
+# top right. All controls are input actions, so they can be rebound.
 extends Node2D
 
 const TILE := 32.0
 const RADIUS := 11.0
 ## Drags shorter than this (in screen pixels) count as clicks.
 const CLICK_SLOP := 6.0
+const LOAD_SIZE := 12.0
+const LOAD_FONT_SIZE := 11
 const COLORS: Array[Color] = [
 	Color(0.95, 0.55, 0.25), Color(0.35, 0.7, 0.95), Color(0.9, 0.35, 0.6),
 	Color(0.95, 0.85, 0.3), Color(0.6, 0.45, 0.9), Color(0.4, 0.85, 0.55),
@@ -127,6 +130,8 @@ func _draw() -> void:
 			draw_arc(center, RADIUS + 4.0, 0.0, TAU, 32, Color.WHITE, 2.0)
 		draw_circle(center, RADIUS, COLORS[id % COLORS.size()])
 		draw_arc(center, RADIUS, 0.0, TAU, 32, Color(0, 0, 0, 0.7), 1.5)
+		if colonist["carry_count"] > 0:
+			_draw_load(font, center, colonist["carry_count"], colonist["carry_color"])
 		_draw_label(font, center + Vector2(0, RADIUS + 16.0), colonist["name"], 14, Color.WHITE)
 	if _lining and not _selected.is_empty() and _mouse_tile() != _line_start:
 		var slots: Array = map_view.line_slots(_line_start, _mouse_tile(), _selected.size())
@@ -142,6 +147,18 @@ func _draw() -> void:
 		var box := _drag_rect()
 		draw_rect(box, Color(1, 1, 1, 0.12))
 		draw_rect(box, Color(1, 1, 1, 0.7), false, 1.0)
+
+
+# A carried load: the item's color and count, at the colonist's top right.
+func _draw_load(font: Font, center: Vector2, count: int, color: Color) -> void:
+	var square := Rect2(center + Vector2(RADIUS - 6.0, -RADIUS - 4.0), Vector2(LOAD_SIZE, LOAD_SIZE))
+	draw_rect(square, color)
+	draw_rect(square, Color(0, 0, 0, 0.8), false, 1.5)
+	var at := square.position + Vector2(LOAD_SIZE + 2.0, LOAD_SIZE - 1.0)
+	var text := str(count)
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LOAD_FONT_SIZE, 3,
+		Color(0, 0, 0, 0.9))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LOAD_FONT_SIZE, Color.WHITE)
 
 
 # Text centered on `at`, with a dark outline.

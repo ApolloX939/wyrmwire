@@ -5,11 +5,12 @@
 use std::collections::BTreeMap;
 
 use thiserror::Error;
-use wyrmwire_protocol::{MapSnapshot, TickUpdate, WireProgress};
+use wyrmwire_protocol::{MapSnapshot, TickUpdate, WireColonist, WireProgress};
 use wyrmwire_sim::data::Defs;
 use wyrmwire_sim::map::{ChunkPos, TileMap, TilePos};
 use wyrmwire_sim::map_sim::{ColonistId, ColonistView};
 use wyrmwire_sim::net::NetError;
+use wyrmwire_sim::work::CARRY_LIMIT;
 
 /// Why the server's state couldn't be applied. Each one means the client
 /// and server disagree, so the client should leave.
@@ -51,8 +52,7 @@ impl WorldState {
             colonists: snapshot
                 .colonists
                 .iter()
-                .cloned()
-                .map(ColonistView::try_from)
+                .map(|colonist| checked_colonist(colonist, defs))
                 .collect::<Result<_, _>>()?,
             numbered_priorities: snapshot.numbered_priorities,
             progress,
@@ -80,7 +80,7 @@ impl WorldState {
             }
         }
         for full in &update.colonists {
-            let view = ColonistView::try_from(full.clone())?;
+            let view = checked_colonist(full, defs)?;
             match self.colonist_mut(full.id) {
                 Some(slot) => *slot = view,
                 None => self.colonists.push(view),
@@ -130,6 +130,21 @@ impl WorldState {
     fn colonist_mut(&mut self, id: u32) -> Option<&mut ColonistView> {
         self.colonists.iter_mut().find(|c| c.id == ColonistId(id))
     }
+}
+
+/// A colonist from the server, checked against the definitions too: what
+/// it carries must be a known item, no more than a colonist can carry.
+fn checked_colonist(wire: &WireColonist, defs: &Defs) -> Result<ColonistView, StateError> {
+    let view = ColonistView::try_from(wire.clone())?;
+    if let Some(load) = view.carrying {
+        if usize::from(load.item.0) >= defs.items.len() {
+            return Err(NetError::UnknownItem(load.item.0).into());
+        }
+        if load.count > CARRY_LIMIT {
+            return Err(NetError::BadColonist(wire.id).into());
+        }
+    }
+    Ok(view)
 }
 
 /// Applies the server's work progress: 0 means none is left.
@@ -252,6 +267,73 @@ mod tests {
             state.apply(&step(&mut server), &defs).unwrap();
         }
         assert_eq!(state.work_progress(), server.work_progress());
+    }
+
+    #[test]
+    fn stockpiles_and_loads_follow_the_server() {
+        let mut server = server();
+        let mut state = joined(&mut server);
+        let defs = Defs::builtin();
+        let wood = defs.items.id_of("wood").unwrap();
+        let home = server.colonists()[0].pos;
+        let at = |dx: i32, dy: i32| TilePos::new(home.x + dx, home.y + dy);
+        server.submit(Command::Zone {
+            from: at(-1, -1),
+            to: at(1, 1),
+            add: true,
+        });
+        for dx in [-6, 6] {
+            let _ = server.drop_items(at(dx, 0), wood, 30);
+        }
+        server.submit(Command::Mark {
+            from: at(-8, -8),
+            to: at(8, 8),
+            tool: MarkTool::Haul,
+        });
+        let mut carried = false;
+        for _ in 0..300 {
+            state.apply(&step(&mut server), &defs).unwrap();
+            assert_eq!(state.colonists(), &server.colonists()[..]);
+            carried |= state.colonists().iter().any(|c| c.carrying.is_some());
+        }
+        assert!(carried);
+        assert!(state.map().zoned(home));
+        for y in 0..40 {
+            for x in 0..70 {
+                let pos = TilePos::new(x, y);
+                assert_eq!(state.map().zoned(pos), server.map().zoned(pos));
+                assert_eq!(state.map().stack(pos), server.map().stack(pos));
+            }
+        }
+    }
+
+    #[test]
+    fn a_load_of_an_unknown_item_or_too_many_is_an_error() {
+        let mut server = server();
+        let mut state = joined(&mut server);
+        let defs = Defs::builtin();
+        let mut update = step(&mut server);
+        let mut colonist = wyrmwire_protocol::WireColonist::from(server.colonists()[0].clone());
+        colonist.carrying = Some(wyrmwire_protocol::WireCarry {
+            item: defs.items.len() as u16,
+            count: 5,
+        });
+        update.colonists = vec![colonist.clone()];
+        assert_eq!(
+            state.apply(&update, &defs),
+            Err(StateError::Net(NetError::UnknownItem(
+                defs.items.len() as u16
+            )))
+        );
+        colonist.carrying = Some(wyrmwire_protocol::WireCarry {
+            item: 0,
+            count: CARRY_LIMIT + 1,
+        });
+        update.colonists = vec![colonist.clone()];
+        assert_eq!(
+            state.apply(&update, &defs),
+            Err(StateError::Net(NetError::BadColonist(colonist.id)))
+        );
     }
 
     #[test]

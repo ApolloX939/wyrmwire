@@ -48,6 +48,30 @@ tooltip_text = "Clear marks (X)"
 toggle_mode = true
 text = "Cancel"
 
+[node name="HaulButton" type="Button" parent="ToolBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Mark stacks of items to haul to stockpiles (H)"
+toggle_mode = true
+text = "Haul"
+
+[node name="ZoneSeparator" type="VSeparator" parent="ToolBar/Row"]
+layout_mode = 2
+
+[node name="StockpileButton" type="Button" parent="ToolBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Add stockpile tiles, where hauled items go (Z)"
+toggle_mode = true
+text = "Stockpile"
+
+[node name="RemoveStockpileButton" type="Button" parent="ToolBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Remove stockpile tiles (Shift+Z)"
+toggle_mode = true
+text = "Remove stockpile"
+
 [node name="WorkWindow" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 visible = false

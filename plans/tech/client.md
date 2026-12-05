@@ -33,6 +33,8 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - Stacks of items are drawn with their counts; the sandbox can drop stone and wood.
 - Decided the tool keys (M, C, X), the bottom tool bar and work window, showing jobs only for selected colonists, and how marks look (outlines and progress pies in each work type's color).
 - Built the work tools, mark and progress drawing, jobs on selected colonists, and the work window, in the sandbox and online. The smoke test drives the tool bar and the grid; the online test marks, clears, and sets a priority on the dev world.
+- Decided the hauling and stockpile keys (H, Z, Shift+Z), the stockpile look (a faint blue tint with a thin edge), haul marks as a small blue corner dot, and loads shown on colonists. Took the dots-and-bars sketch as a waiting animation for later.
+- Built the Haul, Stockpile, and Remove stockpile tools, stockpile and haul-mark drawing, carried loads, and the `WaitingDots` node. The smoke test hauls into a stockpile and checks the keys and the animation; the online test adds and removes a stockpile tile.
 
 ## Next
 
@@ -51,3 +53,4 @@ Design: [docs/tech/client.md](../../docs/tech/client.md)
 - 2026-12-03: Built connecting and playing online, with the menu and world screens.
 - 2026-12-04: Answered the work tools, the work tab, and line moves.
 - 2026-12-04: Answered tool keys, layout, job display, and the look of marks; built the work tools and the work window.
+- 2026-12-05: Answered hauling and stockpile tools and their look; built them and the waiting animation.

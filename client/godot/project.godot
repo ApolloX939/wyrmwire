@@ -89,6 +89,18 @@ tool_cancel={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":88)]
 }
+tool_haul={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":72)]
+}
+tool_stockpile={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":90)]
+}
+tool_remove_stockpile={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"shift_pressed":true,"physical_keycode":90)]
+}
 tool_drop={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":4194305), Object(InputEventMouseButton,"button_index":2)]

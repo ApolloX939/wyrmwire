@@ -22,6 +22,8 @@ func _initialize() -> void:
 		return
 	if not await _check_work_hud():
 		return
+	if not _check_waiting_dots():
+		return
 	print("SMOKE TEST PASSED: ", info.banner())
 	quit(0)
 
@@ -58,6 +60,8 @@ func _check_map_view() -> bool:
 	if not _check_items(view):
 		return false
 	if not _check_work(view):
+		return false
+	if not _check_hauling(view):
 		return false
 	if view.map_seed() != 42:
 		_fail("expected seed 42, got %s" % view.map_seed())
@@ -202,6 +206,56 @@ func _check_work(view: Node2D) -> bool:
 	return true
 
 
+# A stockpile goes down with its edges, stacks get haul marks, and
+# colonists carry them into the stockpile.
+func _check_hauling(view: Node2D) -> bool:
+	var start: Vector2i = view.colonists()[0]["tile"]
+	view.zone(start - Vector2i(1, 1), start + Vector2i(1, 1), true)
+	view.mark(Vector2i(0, 0), Vector2i(69, 39), 3)
+	view.run_ticks(1)
+	var zones: Array = view.zones_in(Vector2i(0, 0), Vector2i(69, 39))
+	if zones.is_empty():
+		_fail("the stockpile should have tiles")
+		return false
+	var edged := 0
+	for zone: Dictionary in zones:
+		if zone["edges"] != 0:
+			edged += 1
+	# Water or walls may leave tiles out; a full 3 by 3 has an edgeless middle.
+	if edged == 0 or zones.size() == 9 and edged != 8:
+		_fail("a stockpile's outer tiles should have edges, its middle none: %s" % [zones])
+		return false
+	var haul_marks := 0
+	for mark: Dictionary in view.marks_in(Vector2i(0, 0), Vector2i(69, 39)):
+		if mark["work"] == 2:
+			haul_marks += 1
+	if haul_marks == 0:
+		_fail("the Haul tool should mark the stacks on the map")
+		return false
+	var carried := false
+	for i in 600:
+		view.run_ticks(1)
+		for colonist: Dictionary in view.colonists():
+			if colonist["carry_count"] > 0:
+				carried = carried or colonist["carry_color"].a == 1.0
+	if not carried:
+		_fail("a colonist should have carried a load, in the item's color")
+		return false
+	var stored := 0
+	for zone: Dictionary in view.zones_in(Vector2i(0, 0), Vector2i(69, 39)):
+		var tile: Vector2i = zone["tile"]
+		stored += view.stacks_in(tile, tile).size()
+	if stored == 0:
+		_fail("hauled items should be in the stockpile")
+		return false
+	view.zone(Vector2i(0, 0), Vector2i(69, 39), false)
+	view.run_ticks(1)
+	if not view.zones_in(Vector2i(0, 0), Vector2i(69, 39)).is_empty():
+		_fail("removing stockpiles should leave none")
+		return false
+	return true
+
+
 # The sandbox's tool bar follows the tool keys, and the work window's grid
 # sets priorities, as checkboxes and then as numbers. Waits a frame first:
 # the root only joins the tree after _initialize, and the sandbox needs
@@ -226,6 +280,19 @@ func _check_work_hud() -> bool:
 	if marks.tool != 0:
 		_fail("the Mine button should pick the mine tool")
 		return false
+	(hud.get_node("%HaulButton") as Button).button_pressed = true
+	if marks.tool != 3:
+		_fail("the Haul button should pick the haul tool")
+		return false
+	marks._unhandled_input(_key(KEY_Z, false))
+	if marks.tool != 4 or not (hud.get_node("%StockpileButton") as Button).button_pressed:
+		_fail("Z should pick the stockpile tool and press its button")
+		return false
+	marks._unhandled_input(_key(KEY_Z, true))
+	if marks.tool != 5:
+		_fail("Shift+Z should pick the remove stockpile tool, not the stockpile tool")
+		return false
+	(hud.get_node("%MineButton") as Button).button_pressed = true
 	(hud.get_node("%WorkButton") as Button).button_pressed = true
 	hud._process(0.0)
 	var grid: GridContainer = hud.get_node("%Grid")
@@ -254,6 +321,33 @@ func _check_work_hud() -> bool:
 		_fail("clicking an off cell should give it priority 1 in numbered mode")
 		return false
 	sandbox.free()
+	return true
+
+
+func _key(key: Key, shift: bool) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.shift_pressed = shift
+	event.pressed = true
+	return event
+
+
+# The waiting animation steps through its frames and starts over.
+func _check_waiting_dots() -> bool:
+	var dots := WaitingDots.new()
+	root.add_child(dots)
+	if WaitingDots.FRAMES.size() != 6 or dots.frame != 0:
+		_fail("the waiting animation should have 6 frames and start on the first")
+		return false
+	dots._process(dots.frame_seconds * 2.5)
+	if dots.frame != 2:
+		_fail("after 2.5 frames' time, the animation should show frame 2, shows %s" % dots.frame)
+		return false
+	dots._process(dots.frame_seconds * 4.0)
+	if dots.frame != 0:
+		_fail("the animation should start over after its last frame, shows %s" % dots.frame)
+		return false
+	dots.free()
 	return true
 
 

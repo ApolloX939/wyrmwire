@@ -1,7 +1,8 @@
-# Draws marked work and handles the work tools. A marked tile gets an
-# outline in its work type's color and, once work has started, a pie in
-# the top-right corner that fills clockwise as the work gets done. Pick
-# Mine, Chop, or Cancel (by key or on the tool bar), then drag a rectangle
+# Draws marked work and handles the work tools. A tile marked for mining
+# or chopping gets an outline in its work type's color and, once work has
+# started, a pie in the top-right corner that fills clockwise as the work
+# gets done. A stack marked for hauling gets a small dot in its top-left
+# corner. Pick a tool (by key or on the tool bar), then drag a rectangle
 # over the map; the tool stays picked until right-click or Esc drops it.
 # The keys are input actions, so they can be rebound.
 extends Node2D
@@ -10,8 +11,16 @@ signal tool_changed(tool: int)
 
 const TILE := 32.0
 const NO_TOOL := -1
-## The tools' input actions, by tool number (0 mine, 1 chop, 2 cancel).
-const TOOL_ACTIONS: Array[StringName] = [&"tool_mine", &"tool_chop", &"tool_cancel"]
+## The tools' input actions, by tool number: 0 mine, 1 chop, 2 cancel,
+## 3 haul, 4 stockpile, 5 remove stockpile.
+const TOOL_ACTIONS: Array[StringName] = [
+	&"tool_mine", &"tool_chop", &"tool_cancel", &"tool_haul", &"tool_stockpile",
+	&"tool_remove_stockpile",
+]
+const STOCKPILE := 4
+const REMOVE_STOCKPILE := 5
+const HAUL_WORK := 2
+const DOT_RADIUS := 3.0
 const PIE_RADIUS := 5.0
 ## Points around a whole pie.
 const PIE_POINTS := 24
@@ -38,7 +47,8 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	for i in TOOL_ACTIONS.size():
-		if event.is_action_pressed(TOOL_ACTIONS[i]):
+		# Exact, so Shift+Z doesn't also count as Z.
+		if event.is_action_pressed(TOOL_ACTIONS[i], false, true):
 			set_tool(i)
 			get_viewport().set_input_as_handled()
 			return
@@ -53,7 +63,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_released("select") and _dragging:
 		_dragging = false
-		map_view.mark(_drag_start, _mouse_tile(), tool)
+		if tool == STOCKPILE or tool == REMOVE_STOCKPILE:
+			map_view.zone(_drag_start, _mouse_tile(), tool == STOCKPILE)
+		else:
+			map_view.mark(_drag_start, _mouse_tile(), tool)
 		get_viewport().set_input_as_handled()
 
 
@@ -69,6 +82,11 @@ func _draw() -> void:
 	for mark: Dictionary in map_view.marks_in(from, to):
 		var color := WorkColors.of(mark["work"])
 		var corner := Vector2(mark["tile"]) * TILE
+		if mark["work"] == HAUL_WORK:
+			var center := corner + Vector2(5, 5)
+			draw_circle(center, DOT_RADIUS + 1.0, Color(0, 0, 0, 0.7))
+			draw_circle(center, DOT_RADIUS, color)
+			continue
 		draw_rect(Rect2(corner, Vector2(TILE, TILE)).grow(-2.0), color, false, 2.0)
 		var done: float = mark["done"]
 		if done > 0.0:

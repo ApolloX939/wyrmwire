@@ -134,7 +134,23 @@ func _check_work(start: Vector2i) -> bool:
 	_map.mark(tree, tree, 2)
 	if not await _until(func() -> bool: return _map.marks_in(tree, tree).is_empty(), "the mark to clear"):
 		return false
-	# Hauling has no jobs yet, so changing it changes nothing else.
+	# A stockpile tile on open grass, then gone again, leaving the shared
+	# dev world as it was.
+	var grass := Vector2i(-1, -1)
+	for y in range(start.y - 10, start.y + 11):
+		for x in range(start.x - 10, start.x + 11):
+			if grass.x < 0 and String(_map.tile_name_at(x, y)) == "Grass":
+				grass = Vector2i(x, y)
+	if grass.x < 0:
+		_fail("no grass within 10 tiles of %s" % start)
+		return false
+	_map.zone(grass, grass, true)
+	if not await _until(func() -> bool: return _map.zones_in(grass, grass).size() == 1, "the stockpile"):
+		return false
+	_map.zone(grass, grass, false)
+	if not await _until(func() -> bool: return _map.zones_in(grass, grass).is_empty(), "the stockpile to go"):
+		return false
+	# A priority changes and changes back.
 	var id: int = _map.colonists()[0]["id"]
 	var was: int = _colonist(id)["priorities"][2]
 	var other := 0 if was > 0 else 3
