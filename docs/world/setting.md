@@ -32,12 +32,12 @@ Plan: [plans/world/setting.md](../../plans/world/setting.md)
 
 ### Money
 
-- The world coin is the sky-metal coin, minted from metal salvaged from the crash. It can't be made anywhere else, which is why everyone trusts it ([economy](../game/economy.md)).
-- Scraps of sky-metal still turn up rarely in crash sites, but only the machine collectives (an AI faction type) know how to mint coins. Colonies can't mint their own.
+- The world currency is the skybit: a tiny cube of sky-metal, minted from metal salvaged from the crash. It can't be made anywhere else, which is why everyone trusts it ([economy](../game/economy.md)).
+- Scraps of sky-metal still turn up rarely in crash sites, but only the machine collectives (an AI faction type) know how to mint skybits. Colonies can't mint their own.
 
 ## Design
 
-Wyrmwire's world was once all magic. Long ago, a fleet of refugees from a dying world arrived from the sky. Disturbed by the ships, the dragons brought them down, a tragedy rather than an act of malice, and scattered wreckage and survivors across the land. The survivors became the world's humans, and the wreckage became its tech-blighted regions. The dragons took in the fallen machines and became something new, living bridges between magic and circuitry, mostly benevolent. The rare evil one is a threat big enough that neighbors band together against it. Each people met the machines in its own way: elves split over them, dwarves fused them with runes, orcs bolted them onto everything, gnomes tinker with both, and halflings go looking for what's left. Even money comes from the crash: sky-metal coins that only the machine collectives know how to mint.
+Wyrmwire's world was once all magic. Long ago, a fleet of refugees from a dying world arrived from the sky. Disturbed by the ships, the dragons brought them down, a tragedy rather than an act of malice, and scattered wreckage and survivors across the land. The survivors became the world's humans, and the wreckage became its tech-blighted regions. The dragons took in the fallen machines and became something new, living bridges between magic and circuitry, mostly benevolent. The rare evil one is a threat big enough that neighbors band together against it. Each people met the machines in its own way: elves split over them, dwarves fused them with runes, orcs bolted them onto everything, gnomes tinker with both, and halflings go looking for what's left. Even money comes from the crash: skybits, tiny cubes of sky-metal that only the machine collectives know how to mint.
 
 ## Open questions
 

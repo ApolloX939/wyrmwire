@@ -13,14 +13,14 @@ Plan: [plans/game/economy.md](../../plans/game/economy.md)
 - Power comes from fuel generators (burning wood, coal, or fuel) and natural sources (wind, water, solar, geothermal), whose output varies with weather and season.
 - Mana comes from wells built on ley lines or nexuses, whose output depends on location and time (night, moons), and from consuming mana crystals or other reagents.
 - Colonies trade with AI factions (visiting traders, and caravans to settlements) and with each other.
-- There is one world currency, used everywhere, as well as barter. It's the sky-metal coin, minted from metal salvaged from the crash ([setting](../world/setting.md)).
+- There is one world currency, used everywhere, as well as barter. It's the skybit, a tiny cube of sky-metal minted from metal salvaged from the crash ([setting](../world/setting.md)).
 - Players can trade live when both are online. A player can also set up a trade post that others can trade with any time, even while its owner is offline.
 - Players can never attack trade posts. AI raiders and events can.
 - Production chains start short (RimWorld depth: raw, processed, finished) and grow deeper with research, with intermediate parts in the style of Factorio or Oxygen Not Included. See the [research tree](research-tree.md).
 
 ## Design
 
-Everything a colony owns is a real object in the world: chopped wood waiting to be hauled, steel in a stockpile, a meal that will spoil if left out. Colonists turn raw materials into goods through production chains that start simple and grow longer as research unlocks better items. Where a colony settles matters: magical, tech-blighted, and dragon regions each yield their own rare materials, which encourages trade. Two energy networks run the colony: power from fuel, wind, water, sun, or heat, carried by wire to machines; and mana from ley-line wells or consumed reagents, carried to enchantments. Converters let a colony turn one into the other at a cost. Colonies buy and sell with the world coin or barter, with AI traders and with each other, live or through trade posts that stay open while their owners are away. Trade posts are safe from players, but not from raiders.
+Everything a colony owns is a real object in the world: chopped wood waiting to be hauled, steel in a stockpile, a meal that will spoil if left out. Colonists turn raw materials into goods through production chains that start simple and grow longer as research unlocks better items. Where a colony settles matters: magical, tech-blighted, and dragon regions each yield their own rare materials, which encourages trade. Two energy networks run the colony: power from fuel, wind, water, sun, or heat, carried by wire to machines; and mana from ley-line wells or consumed reagents, carried to enchantments. Converters let a colony turn one into the other at a cost. Colonies buy and sell with skybits or barter, with AI traders and with each other, live or through trade posts that stay open while their owners are away. Trade posts are safe from players, but not from raiders.
 
 ## Open questions
 
