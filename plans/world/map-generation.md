@@ -22,6 +22,7 @@ Design: [docs/world/map-generation.md](../../docs/world/map-generation.md)
 - Deferred the size presets to prototyping.
 
 - Built local map generation in the sim (elevation and moisture noise, rules in `shared/data/mapgen.ron`), with a recorded-map test and a benchmark (about 19 ms for 250x250).
+- Decided on mountains of rock walls and trees, both from noise, with the starting area kept clear.
 
 ## Next
 
@@ -36,3 +37,4 @@ Design: [docs/world/map-generation.md](../../docs/world/map-generation.md)
 - 2026-12-02: Answered outpost shielding, minimum distance, extending the map, and map sizes.
 - 2026-12-02: Answered whether the host can change the minimum distance; deferred size presets.
 - 2026-12-03: Answered local map generation questions and built it.
+- 2026-12-04: Answered mountains and trees.

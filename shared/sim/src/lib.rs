@@ -6,6 +6,7 @@ pub mod map;
 pub mod map_sim;
 pub mod mapgen;
 pub mod net;
+pub mod orders;
 pub mod path;
 pub mod rng;
 pub mod save;

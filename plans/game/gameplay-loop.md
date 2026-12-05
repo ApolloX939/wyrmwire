@@ -16,9 +16,11 @@ Design: [docs/game/gameplay-loop.md](../../docs/game/gameplay-loop.md)
 - Decided invite codes lower the minimum distance to the inviting friend only.
 - Decided "wiped out" means no free colonists, and that ruins and loot remain.
 - Decided the login catch-up is a summary report followed by the event log.
+- Decided the first jobs (mining, chopping, hauling), work priorities (checkboxes, with numbered priorities as an option), how move orders and work interact, and how ordered colonists spread out.
 
 ## Next
 
+- Build colonists working on their own (in progress).
 - Review the decisions and summary.
 
 ## Log
@@ -26,3 +28,4 @@ Design: [docs/game/gameplay-loop.md](../../docs/game/gameplay-loop.md)
 - 2026-12-02: Plan created.
 - 2026-12-02: Answered control, time, goals, joining, and losing. Wrote the summary.
 - 2026-12-02: Answered invite distance, speed and pause, ruins, wipe-out rule, and login catch-up.
+- 2026-12-04: Answered the first jobs, priorities, and move-order spreading.

@@ -10,6 +10,7 @@ use crate::colonist::{
     run_searches, walk,
 };
 use crate::map::{TileMap, TilePos};
+use crate::orders::{line_slots, match_to_slots};
 use crate::path::{Pathfinder, nearest_tile};
 use crate::rng::SimRng;
 use crate::terrain::{TerrainDefs, TerrainId};
@@ -24,10 +25,20 @@ pub enum Command {
     /// exists. Ignored off the map.
     SetTerrain { pos: TilePos, terrain: TerrainId },
     /// Sends a colonist walking to a tile, or as close as it can get.
-    /// Replaces any earlier order. Ignored for unknown colonists.
+    /// If another colonist stands on that tile or is headed there, it goes
+    /// to the nearest free one instead. Replaces any earlier order. Ignored
+    /// for unknown colonists.
     MoveTo {
         colonist: ColonistId,
         target: TilePos,
+    },
+    /// Spreads colonists evenly along a line, one per tile, each sent to
+    /// the spot that keeps their paths from crossing. Unknown colonists are
+    /// skipped.
+    MoveLine {
+        colonists: Vec<ColonistId>,
+        from: TilePos,
+        to: TilePos,
     },
 }
 
@@ -264,23 +275,64 @@ fn apply_commands(
                 map.set_terrain(pos, terrain);
             }
             Command::MoveTo { colonist, target } => {
-                let Some((&id, position, mut walker)) =
-                    colonists.iter_mut().find(|(id, _, _)| **id == colonist)
-                else {
-                    continue;
-                };
-                order_walk(
-                    &pathfinder.0,
+                send(
                     &map,
+                    &pathfinder.0,
                     &mut queue,
-                    id,
-                    position.0,
-                    &mut walker,
+                    &mut colonists,
+                    colonist,
                     target,
                 );
             }
+            Command::MoveLine {
+                colonists: ids,
+                from,
+                to,
+            } => {
+                // In the order given, so the spreading is the same everywhere.
+                let known: Vec<(ColonistId, TilePos)> = ids
+                    .iter()
+                    .filter_map(|id| {
+                        colonists
+                            .iter()
+                            .find(|(c, _, _)| *c == id)
+                            .map(|(&c, position, _)| (c, position.0))
+                    })
+                    .collect();
+                let slots = line_slots(from, to, known.len());
+                for (id, slot) in match_to_slots(&known, from, to, &slots) {
+                    send(&map, &pathfinder.0, &mut queue, &mut colonists, id, slot);
+                }
+            }
         }
     }
+}
+
+/// Sends a colonist to `target`, or to the nearest passable tile that no
+/// other colonist stands on or is headed to.
+fn send(
+    map: &TileMap,
+    pathfinder: &Pathfinder,
+    queue: &mut PathQueue,
+    colonists: &mut Query<(&ColonistId, &Position, &mut Walker)>,
+    colonist: ColonistId,
+    target: TilePos,
+) {
+    let taken: Vec<TilePos> = colonists
+        .iter()
+        .filter(|(id, _, _)| **id != colonist)
+        .map(|(_, position, walker)| walker.target.unwrap_or(position.0))
+        .collect();
+    let target = nearest_tile(map, target, |tile| {
+        pathfinder.passable(map, tile) && !taken.contains(&tile)
+    })
+    .unwrap_or(target);
+    let Some((&id, position, mut walker)) =
+        colonists.iter_mut().find(|(id, _, _)| **id == colonist)
+    else {
+        return;
+    };
+    order_walk(pathfinder, map, queue, id, position.0, &mut walker, target);
 }
 
 /// FNV-1a, a simple hash that never changes between Rust versions (unlike
@@ -344,6 +396,62 @@ mod tests {
 
     fn pos(sim: &MapSim, id: ColonistId) -> TilePos {
         sim.colonist(id).unwrap().pos
+    }
+
+    /// Three colonists standing in a row, and the sim.
+    fn three_standing() -> (MapSim, [ColonistId; 3]) {
+        let mut sim = sim();
+        let ids = [
+            sim.spawn_colonist("Ash", TilePos::new(2, 2)).unwrap(),
+            sim.spawn_colonist("Birch", TilePos::new(3, 2)).unwrap(),
+            sim.spawn_colonist("Cedar", TilePos::new(4, 2)).unwrap(),
+        ];
+        (sim, ids)
+    }
+
+    #[test]
+    fn colonists_sent_to_one_tile_each_get_their_own() {
+        let (mut sim, ids) = three_standing();
+        for id in ids {
+            sim.submit(move_to(id, 20, 20));
+        }
+        sim.run(400);
+        let mut ends: Vec<TilePos> = ids.iter().map(|&id| pos(&sim, id)).collect();
+        assert!(ends.contains(&TilePos::new(20, 20)), "{ends:?}");
+        for end in &ends {
+            assert!(
+                end.x.abs_diff(20) <= 1 && end.y.abs_diff(20) <= 1,
+                "{ends:?}"
+            );
+        }
+        ends.sort();
+        ends.dedup();
+        assert_eq!(ends.len(), 3);
+    }
+
+    #[test]
+    fn a_colonist_sent_onto_someone_standing_stops_next_to_them() {
+        let (mut sim, [a, b, _]) = three_standing();
+        sim.submit(move_to(b, 2, 2));
+        sim.run(100);
+        assert_eq!(pos(&sim, a), TilePos::new(2, 2));
+        let end = pos(&sim, b);
+        assert_ne!(end, TilePos::new(2, 2));
+        assert!(end.x.abs_diff(2) <= 1 && end.y.abs_diff(2) <= 1, "{end:?}");
+    }
+
+    #[test]
+    fn a_line_order_spreads_colonists_along_it_without_crossing() {
+        let (mut sim, [a, b, c]) = three_standing();
+        sim.submit(Command::MoveLine {
+            colonists: vec![c, a, b],
+            from: TilePos::new(10, 30),
+            to: TilePos::new(18, 30),
+        });
+        sim.run(600);
+        assert_eq!(pos(&sim, a), TilePos::new(10, 30));
+        assert_eq!(pos(&sim, b), TilePos::new(14, 30));
+        assert_eq!(pos(&sim, c), TilePos::new(18, 30));
     }
 
     #[test]

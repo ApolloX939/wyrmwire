@@ -19,6 +19,7 @@ Design: [docs/game/economy.md](../../docs/game/economy.md)
 - Decided magical and tech materials come mostly from matching regions.
 - Decided how power and mana are generated.
 - Rewrote the Design summary.
+- Decided items lie in one stack per tile (75 for now), and stockpiles accept any item for now.
 
 ## Next
 
@@ -30,3 +31,4 @@ Design: [docs/game/economy.md](../../docs/game/economy.md)
 - 2026-12-02: Answered resource model, resource groups, power and mana, trade, player trade, and production depth. Wrote the summary.
 - 2026-12-02: Answered chain depth, currency, trade post raids, material sources, and power and mana generation.
 - 2026-12-04: Renamed the sky-metal coin to the skybit.
+- 2026-12-04: Answered item stacks and stockpiles.

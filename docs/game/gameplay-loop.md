@@ -14,6 +14,11 @@ Plan: [plans/game/gameplay-loop.md](../../plans/game/gameplay-loop.md)
 - A colony is wiped out when it has no free colonists: every colonist is dead, captured, or has left. The colony is lost and the player starts a new one.
 - A wiped-out colony's buildings decay into ruins over time. Its items stay where they are, and anyone can scavenge them. After a long while, nature slowly reclaims the ruins ([living environment](../world/environment.md)).
 - On login, a player first sees a summary report of what happened while they were away (totals and highlights, such as resources gained or lost, injuries, and completed work), followed by the event log.
+- The first work types are Mining, Chopping, and Hauling, in that fixed order. Mining a marked rock wall turns it into rock floor and drops stone; chopping a marked tree removes it and drops wood; hauling carries a stack to the nearest stockpile tile with room.
+- An idle colonist takes the nearest reachable job of its most urgent work type. A job is reserved while one colonist works on it, so two never take the same one.
+- Work priorities are set in a work tab: a grid of colonists by work types. By default each cell is a checkbox, and a colonist does its checked work types in the fixed order. A separate checkbox switches the grid to numbered priorities, 1 to 4 (1 first), where checked cells start at 3; switching back keeps the numbers. New colonists have every work type checked.
+- A move order interrupts a colonist's work; once it arrives, it goes back to working on its own. Holding a colonist in place comes with direct control.
+- Ordered colonists don't stack up: each gets its own tile, the target or the nearest free one. Dragging at the destination draws a line, and the selected colonists spread evenly along it, one per tile, matched so their paths don't cross.
 
 ## Design
 
